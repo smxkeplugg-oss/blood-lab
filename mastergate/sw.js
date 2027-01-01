@@ -5,7 +5,7 @@ const ASSETS = [
   "./styles.css",
   "./core.js",
   "./app.js",
-  "./mastercheck.wasm"
+  "./mastercheck.wasm.gz"
 ];
 
 self.addEventListener("install", function (event) {

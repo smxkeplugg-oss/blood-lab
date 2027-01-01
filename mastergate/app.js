@@ -36,9 +36,14 @@
   }
 
   var wasmReady = (async function () {
-    var response = await fetch("./mastercheck.wasm");
+    var response = await fetch("./mastercheck.wasm.gz");
     if (!response.ok) throw new Error("HTTP " + response.status);
-    var bytes = await response.arrayBuffer();
+    if (typeof DecompressionStream !== "function") {
+      throw new Error("this browser cannot decompress gzip");
+    }
+    var compressed = await response.arrayBuffer();
+    var stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+    var bytes = await new Response(stream).arrayBuffer();
     var result = await WebAssembly.instantiate(bytes, {});
     var exports = result.instance.exports;
     if (exports.__wasm_call_ctors) exports.__wasm_call_ctors();
