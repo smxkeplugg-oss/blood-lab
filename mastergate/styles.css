@@ -345,6 +345,25 @@ main {
   font-size: 15px;
 }
 
+.result-note {
+  margin: 12px 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.result-note a {
+  display: inline-block;
+  margin: -14px -4px;
+  padding: 14px 4px;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 .site-footer {
   margin-top: 22px;
   padding-top: 14px;
