@@ -10,7 +10,7 @@
 - BUILT: `wavpeek/wavpeek`, 182688 bytes.
 - TESTED: `blood check` ok, `blood lint` 0 findings, `blood test` 9/9 passed.
 - VERIFIED: ran the binary on `test_tone.wav`; output matched the independent Python calculation (-6.02 dBFS rounded, Python -6.021130 dBFS).
-- PUBLISHED: pending, see last section of README after the push.
+- PUBLISHED: Yes. https://github.com/smxkeplugg-oss/blood-lab (public). Code and README pushed with the GitHub tool; commit 17a12bbda0b5b4562bb901dcb9171959fa980b55. Final tip SHA is reported in the finish message.
 - No client work, no live sites, no keys, no deploy. Only this workspace was changed.
 
 ## Files
