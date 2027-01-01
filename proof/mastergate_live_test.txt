@@ -1,0 +1,66 @@
+Live URL: https://mastergate-6kq.pages.dev/
+Test WAV: /workspace/chats/25c8324f33508a5f7d4a008d/test_audio/mc_tone_30s.wav
+
+=== Live HTTP and byte identity ===
+PASS: live root returns HTTP 200 over HTTPS | HTTP 200 https://mastergate-6kq.pages.dev/
+PASS: live root body is byte identical to local index.html | bytes=2841 sha256=95d87b21118a7fa0f9209e8cdbc2cb5772c9765adddc0aed7777cca1e85d1e00
+PASS: live index.html is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/ (redirected to /) bytes=2841 sha256=95d87b21118a7fa0f9209e8cdbc2cb5772c9765adddc0aed7777cca1e85d1e00
+PASS: live styles.css is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/styles.css bytes=6298 sha256=f8b8cfb2a2c44b184d2f5044444466abc4a8c169cbbc52e92257062fc7c20cf7
+PASS: live core.js is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/core.js bytes=5171 sha256=62a57e1e031aa22243bd354401f0086ba44ce09fa42a8e7c78ce18fe0784614f
+PASS: live app.js is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/app.js bytes=8129 sha256=c7946bc0ab6a5354a3194a57ddb7406ce81b6d93ce0d29a9cbd04a4f9f713188
+PASS: live sw.js is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/sw.js bytes=1457 sha256=84fc9daf233786738aef39fc1372dc9a8d732e257c8405464f119209347da699
+PASS: live mastercheck.wasm.gz.1 is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/mastercheck.wasm.gz.1 bytes=3705 sha256=591999e4d2d8d47eb2ef59e4b2ca838a55d9c2ff5af1e6d6866bee79a8524434
+PASS: live mastercheck.wasm.gz.2 is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/mastercheck.wasm.gz.2 bytes=3705 sha256=105ef30d9b37cc5693343330c77da4bf06c628aa1139f1399bc3b724b3545d1b
+PASS: live mastercheck.wasm.gz.3 is HTTP 200 over HTTPS and byte identical | HTTP 200 https://mastergate-6kq.pages.dev/mastercheck.wasm.gz.3 bytes=3705 sha256=bca6bbea3fcfb5c8dbf8cf22709ede1c2562429365a5770544c84f4069a6f263
+
+=== Live browser check (Chromium 161.0.8219.4, 390x844) ===
+PASS: browser navigation returns HTTP 200 over HTTPS | HTTP 200 https://mastergate-6kq.pages.dev/
+initial live page: note="Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org"
+PASS: WASM loads without error card | none
+PASS: all three WASM gzip parts load with HTTP 200 | part1=200 part2=200 part3=200
+PASS: body font size is 17px | 17px
+PASS: no sideways scroll at 390px before result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: result note exact line and smokemixlab.org link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org | link=smokemixlab.org -> https://smokemixlab.org/
+PASS: footer exact line | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: no signup fields or forms, one smokemixlab.org link | forms=0 signupInputs=0 links=1
+live page result: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 | overall PASS | All four Smoke rules passed.
+PASS: live result card shown, no error | none
+PASS: live 30 s WAV gives -7.9588 LUFS | -7.9588 LUFS
+PASS: live true peak is -7.9589 dBTP | -7.9589 dBTP
+PASS: live duration is 30.000 s | 30.000 s
+PASS: live clipped samples is 0 | 0
+PASS: live 30 s WAV overall PASS | PASS | All four Smoke rules passed.
+PASS: live result note line and link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: live result note sits under result card | cardBottom=1184.0 noteTop=1196.0
+PASS: no sideways scroll at 390px after live result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: body font remains 17px on live page | 17px
+PASS: footer exact line on live page | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+screenshot: proof/mastergate_live_result_390.png
+
+=== Live service worker and offline reload ===
+PASS: live service worker controls the page
+cache names: mastergate-v2
+cached paths: /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: live service worker cache mastergate-v2 exists | mastergate-v2
+PASS: cache contains / | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /index.html | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /styles.css | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /core.js | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /app.js | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /mastercheck.wasm.gz.1 | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /mastercheck.wasm.gz.2 | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: cache contains /mastercheck.wasm.gz.3 | /, /app.js, /core.js, /index.html, /mastercheck.wasm.gz.1, /mastercheck.wasm.gz.2, /mastercheck.wasm.gz.3, /styles.css
+PASS: live page reloads while offline
+PASS: offline live page is controlled and has no error card | controller=true error=none
+PASS: offline live page keeps note and link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: offline live page has no sideways scroll at 360px | scrollWidth=390 innerWidth=390
+offline live result: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 | overall PASS | All four Smoke rules passed.
+PASS: offline live WAV check gives -7.9588 LUFS and PASS | -7.9588 LUFS | PASS | All four Smoke rules passed.
+screenshot: proof/mastergate_live_offline_390.png
+PASS: no external network requests from live page | none
+PASS: no browser console errors on live page | none
+PASS: no uncaught page errors on live page | none
+
+Failures: 0
+Result: ALL LIVE CHECKS PASSED
+TEST EXIT: 0
