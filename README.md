@@ -2,10 +2,7 @@
 
 ## What Blood is
 
-Blood is a programming language by Anomaly (the OpenCode team). It is MIT licensed and at version 0.0.30 when this lab ran. It compiles to native code and WebAssembly. It has compile-time ownership checks, typed effects (`needs`, `fails`, `provide`), built-in testing (`blood test`), and commands `blood check`, `blood lint`, `blood build`, `blood run`, and `blood test`.
-Source: https://github.com/anomalyco/blood and https://blood-lang.org
-
-The repository has a skill file for coding agents at `skills/blood/SKILL.md`. This lab read that file plus the language, effects, bytes, and testing guides before writing code.
+Blood, by Anomaly (the OpenCode team), is an MIT licensed language at version 0.0.30 that compiles to native code and WebAssembly. It has typed effects and built-in testing. Sources: https://github.com/anomalyco/blood and https://blood-lang.org. The agent guide is `skills/blood/SKILL.md`.
 
 ## Status
 
@@ -26,18 +23,15 @@ The repository has a skill file for coding agents at `skills/blood/SKILL.md`. Th
 ### mastergate
 
 - BUILT: Yes. `mastergate/mastercheck.wasm` (17,940 bytes), built from `mastergate/blood/` with Blood 0.0.30 for `wasm32-unknown-unknown`; static page `mastergate/index.html` with `core.js`, `app.js`, `styles.css`, and `sw.js`. The repo ships the gzip module as three 3,705-byte byte parts (`mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`; 11,115 bytes total), joined and decompressed by the page with `DecompressionStream("gzip")`.
-- TESTED: Yes. `blood check` ok, `blood lint` 0 findings. Node WASM check matches the `mastercheck` binary on all four test files. Playwright Chromium 161.0.8219.4 at 390x844 reported `Failures: 0` and `ALL CHECKS PASSED`, covering all four WAVs, offline reload, 390px width, 17px body text, 48px targets, footer line, and no external requests or errors.
-- VERIFIED: Yes. Page numbers match the `mastercheck` binary at 4 decimals on all four files, with 0.0000 LU and 0.0000 dB difference; every Smoke rule PASS/FAIL matches. The module uses the same Blood math as `mastercheck`. See `proof/mastergate_browser_test.txt` and `proof/mastergate_wasm_node.txt`.
-- PUBLISHED: Yes. Pushed to https://github.com/smxkeplugg-oss/blood-lab under `mastergate/` and `proof/`. The final tip SHA is reported in the finish message.
+- TESTED: Yes. `blood check` ok, `blood lint` 0 findings. Node WASM check matches the `mastercheck` binary on all four test files. Playwright Chromium 161.0.8219.4 at 390x844 reported `Failures: 0` and `ALL CHECKS PASSED` for the local page, and `Failures: 0` and `ALL LIVE CHECKS PASSED` against https://mastergate-6kq.pages.dev/.
+- VERIFIED: Yes. Page numbers match the `mastercheck` binary at 4 decimals on all four files, with 0.0000 LU and 0.0000 dB difference; every Smoke rule PASS/FAIL matches. Live checks: HTTP 200 over HTTPS, all 8 live files byte identical to local, live `mc_tone_30s.wav` gave `-7.9588 LUFS, PASS`, no sideways scroll at 390px, no console errors, and offline reload worked. See `proof/mastergate_live_test.txt`, `proof/mastergate_browser_test.txt`, and `proof/mastergate_wasm_node.txt`.
+- PUBLISHED: Yes. Live on Cloudflare Pages at https://mastergate-6kq.pages.dev/ (project `mastergate`, direct upload, 8 static files). Also pushed to https://github.com/smxkeplugg-oss/blood-lab under `mastergate/` and `proof/`. The final tip SHA is reported in the finish message.
 
 ## What worked
 
-- Blood 0.0.30 installed from the official installer into the workspace.
-- Blood compiles, checks, lints, tests, and builds native binaries with Clang 18.1.3.
-- `blood new` created working packages with `package.blood` and `main.blood`.
-- Typed failures worked well for parsing errors: `parse_wav(...) -> WavData fails { WavError }`, with `?` for propagation and `try` / `catch` in `main`.
-- `mastercheck` checks all four files (30 s each) in about 0.09 s per file on this VM.
-- The generated binaries are single executables with no ffmpeg, sox, or Python dependency at runtime.
+- Blood 0.0.30 compiles, checks, lints, tests, and builds native binaries and WASM in this workspace.
+- Typed failures worked well for WAV parsing errors, with `?` for propagation and `try` / `catch` in `main`.
+- `mastercheck` checks each 30 s file in about 0.09 s on this VM; the binaries need no ffmpeg, sox, or Python at runtime.
 - Blood 0.0.30 built a browser WebAssembly module with `blood build --target wasm32-unknown-unknown --emit cdylib`. The Blood WASM target worked; no local server fallback and no JS port of the analysis were needed.
 - `mg_analyze` receives normalized interleaved f64 samples from the JS WAV decoder. At 48 kHz its results match the native `mastercheck` binary exactly at 4 decimals.
 - The page works offline after load through a service worker; the Playwright test reloaded it offline and checked `mc_tone_30s.wav` with the same numbers.
@@ -55,15 +49,11 @@ The repository has a skill file for coding agents at `skills/blood/SKILL.md`. Th
 
 Mastergate build issues (details in `mastergate/README.md`): `wasm-ld` was missing from PATH; `mastercheck` had no `@export` for cdylib; the new package needed `pub fn main()` and `ffi: Ffi { symbols: ["mg_analyze"] }`; `[f64]` slice length is elements, not bytes; headless Chromium needed libs unpacked under `/tmp/chromium-root`; large single wasm/gzip uploads failed, so the repo ships three 3,705-byte raw gzip parts joined in the page; the first screenshot fell back to monospace and the body stack was changed to sans-serif.
 
+Cloudflare Pages direct upload needed wrangler's BLAKE3 asset key, `blake3(base64(content) + extension)[:32]`, and manifest paths with a leading `/`. Wrong keys or missing leading slashes can fail or serve 404/500. The deploy used the exact keys and verified bytes. `/index.html` returns HTTP 308 to `/`, and `/` returns HTTP 200 byte identical to `index.html`.
+
 ## Install steps (done, short)
 
-Environment: Ubuntu 24.04.5 LTS, x86_64, 2 CPUs, 3.8 GiB RAM. Workspace root: `/workspace/chats/25c8324f33508a5f7d4a008d`.
-
-1. Blood 0.0.30: `curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh && sh /tmp/install.sh --root "$PWD/.blood"`; output `blood 0.0.30 (#b47e811c, store vintage #0a10e4f8)`. Toolchain in `.blood/` (not committed).
-2. Clang 18.1.3 (no root): downloaded `clang-18`, `libclang-cpp18`, `libllvm18`, `libclang-common-18-dev`, and `llvm-18-linker-tools` debs from `archive.ubuntu.com`, unpacked with `dpkg-deb -x` into `.toolchain/clang18/root`, and wrote a `.toolchain/bin/clang` wrapper (sets `LD_LIBRARY_PATH` to the unpacked libs) plus a `clang++` symlink. `clang --version` prints `Ubuntu clang version 18.1.3 (1)`. `wasm-ld` came from `lld-18`/`liblld-18` debs via `.toolchain/bin/wasm-ld`; `BLOOD_WASM_LD` points to it.
-3. Python reference: `python3 -m pip install --quiet --target .pydeps numpy scipy pyloudnorm`; versions `2.6.0 1.18.1`; `.pydeps/` is 211 MB, not committed. The WAV generator adds `.pydeps` to `sys.path` itself.
-
-`.blood/`, `.toolchain/`, and `.pydeps/` still exist in the workspace. If they are missing after a restore, repeat these steps and the rebuild commands below.
+Environment: Ubuntu 24.04.5 LTS, x86_64. Workspace: `/workspace/chats/25c8324f33508a5f7d4a008d`. Blood 0.0.30, Clang 18.1.3, and Python reference deps were installed under `.blood/`, `.toolchain/clang18/root`, and `.pydeps/` (not committed). Rebuild commands are in `SHARED_STATE.md`; repeat those install steps if a restore removes these folders.
 
 ## wavpeek: what it does
 
@@ -173,6 +163,8 @@ Saved proof: `proof/mastercheck_reference.txt`, `proof/mastercheck_check.txt`, `
 
 `mastergate` is a static, phone-first page that runs the same Smoke Mix Lab checks as `mastercheck` fully in the browser. It has one drop zone / file picker, reads one WAV in JS, normalizes the samples to interleaved f64, and passes the buffer and format to `mg_analyze` in `mastercheck.wasm`. The Blood WASM target worked; no fallback server or JS analysis port was used. Full details, the WASM contract, and the failure notes are in `mastergate/README.md`.
 
+Live site: https://mastergate-6kq.pages.dev/ on Cloudflare Pages (project `mastergate`, direct upload, 8 static files). Under the result card is the line `Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org`, with the link on `smokemixlab.org`. The service worker cache is `mastergate-v2`.
+
 The page shows LUFS, true peak, duration, clips, and PASS/FAIL for each rule with its target: loudness -8.0 LUFS +/- 0.5 LU; true peak below -1.0 dBTP; length 30.00 s +/- 0.001 s; clipped samples 0. The footer is exactly `Mastering and mixing by Smoke Mix Lab, smokemixlab.org`. No signup, no analytics, no external requests. A service worker caches the page and the three gzip WASM parts for offline reloads.
 
 ### Build and test (exact)
@@ -197,6 +189,7 @@ EOF
 cd ..
 node mastergate/test_wasm.cjs
 NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_browser.cjs
+NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_live.cjs
 ```
 
 Real build output: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> ../mastercheck.wasm`. Build result: 17,940-byte WASM, gzip 11,115 bytes, three 3,705-byte parts. Serve `mastergate/` as static files; `test_browser.cjs` starts its own local HTTP server. Playwright Chromium 161.0.8219.4 was installed in `/tmp/mg-pw`; Chromium libs and fonts in `/tmp/chromium-root` (not committed). `test_browser.cjs` detects `/tmp/chromium-root` and sets `LD_LIBRARY_PATH` and `FONTCONFIG_PATH`. The test exited 0 with `Failures: 0` and `ALL CHECKS PASSED`; the real log is `proof/mastergate_browser_test.txt`.
@@ -210,11 +203,13 @@ Real build output: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> 
 | `mc_clipped.wav` | 1.0552 | 0.0764 | 30.000 s | 589980 | Loudness, True peak, Clipped samples | FAIL |
 | `mc_wrong_length.wav` | -7.9588 | -7.9589 | 29.500 s | 0 | Length | FAIL |
 
-Page values matched the compiled `mastercheck` binary at 4 decimals (0.0000 LU and 0.0000 dB difference); all PASS/FAIL badges matched, with the target text beside each rule. The test also passed: no sideways scroll (`scrollWidth=390`, `innerWidth=390`), 17px body text, drop zone 148px tall, picker target 346x144px, exact footer, no forms/signup/links, no external requests, no console or page errors. Offline reload worked after the service worker took control, and an offline check of `mc_tone_30s.wav` returned `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0, PASS`.
+Page values matched the compiled `mastercheck` binary at 4 decimals (0.0000 LU and 0.0000 dB difference); all PASS/FAIL badges matched, with the target text beside each rule. The test also passed: no sideways scroll (`scrollWidth=390`, `innerWidth=390`), 17px body text, drop zone 148px tall, picker target 346x144px, exact footer, no forms or signup fields, one link to https://smokemixlab.org/, no external requests, no console or page errors. Offline reload worked after the service worker took control, and an offline check of `mc_tone_30s.wav` returned `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0, PASS`.
+
+Live check (`mastergate/test_live.cjs`, Chromium 161, 390x844): https://mastergate-6kq.pages.dev/ returned HTTP 200 over HTTPS; all 8 live files were byte identical to local; all three WASM gzip parts returned HTTP 200; the live page gave `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0` and `PASS`; `scrollWidth=390`, `innerWidth=390`; no console errors, page errors, or external requests; cache `mastergate-v2` held all 8 paths; offline reload worked and the offline WAV check gave `-7.9588 LUFS, PASS`. Real log: `proof/mastergate_live_test.txt`. Screenshots: `proof/mastergate_live_result_390.png` and `proof/mastergate_live_offline_390.png`.
 
 ### Untested and limits
 
-Real phones (iOS Safari, Android Chrome), Firefox, other widths, and HTTPS deployment were not tested; proof is headless Chromium 161 at 390x844 only. Only 48 kHz stereo 16-bit WAVs were tested; 8/24/32-bit, mono, and WAVE_FORMAT_EXTENSIBLE decode paths exist but are untested in the browser, as are invalid WAV errors, huge files, and out-of-memory behavior. Screenshots are local only: `proof/mastergate_*.png` (not committed). No deploy to smokemixlab.org or any live site.
+Real phones (iOS Safari, Android Chrome), Firefox, other widths, and a custom domain were not tested; the live site is HTTPS on pages.dev, and proof is headless Chromium 161 at 390x844 only. Only 48 kHz stereo 16-bit WAVs were tested; 8/24/32-bit, mono, and WAVE_FORMAT_EXTENSIBLE decode paths exist but are untested in the browser, as are invalid WAV errors, huge files, and out-of-memory behavior. Screenshots are local only: `proof/mastergate_*.png` (not committed). No deploy to smokemixlab.org itself; the live site is on pages.dev only.
 
 ## Files
 
@@ -227,9 +222,10 @@ Real phones (iOS Safari, Android Chrome), Firefox, other widths, and HTTPS deplo
 - `mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`: committed 3,705-byte gzip byte parts loaded and joined by the page.
 - `mastergate/index.html`, `styles.css`, `core.js`, `app.js`, `sw.js`: static page, JS WAV decoder, WASM caller, and offline service worker.
 - `mastergate/test_wasm.cjs`: Node check of WASM against the four WAVs.
-- `mastergate/test_browser.cjs`: Playwright browser proof script.
-- `proof/mastergate_wasm_node.txt`, `proof/mastergate_browser_test.txt`: saved real mastergate output.
-- `proof/mastergate_*.png`: local screenshots from the Playwright proof (not committed).
+- `mastergate/test_browser.cjs`: Playwright local proof script.
+- `mastergate/test_live.cjs`: Playwright live proof script for https://mastergate-6kq.pages.dev/.
+- `proof/mastergate_wasm_node.txt`, `proof/mastergate_browser_test.txt`, `proof/mastergate_live_test.txt`: saved real mastergate output.
+- `proof/mastergate_*.png`: local screenshots from the Playwright local and live proofs (not committed).
 - `tools/make_wav.py`: generates `test_tone.wav`.
 - `tools/make_mastercheck_wavs.py`: generates the four test WAVs and prints pyloudnorm/scipy reference values.
 - `test_tone.wav`: generated wavpeek test file (not committed).
