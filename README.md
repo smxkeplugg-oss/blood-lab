@@ -1,4 +1,4 @@
-# Blood lab: wavpeek and mastercheck
+# Blood lab: wavpeek, mastercheck, and mastergate
 
 ## What Blood is
 
@@ -23,6 +23,13 @@ The repository has a skill file for coding agents at `skills/blood/SKILL.md`. Th
 - VERIFIED: Yes. Integrated loudness matches pyloudnorm (DeMan/BS.1770-4 filters) within 0.00004 LU on all four test files. The largest difference is 0.00004 LU, well below the 0.3 LU limit. It is ready by that rule.
 - PUBLISHED: Yes. Pushed to https://github.com/smxkeplugg-oss/blood-lab. Final tip SHA is reported in the finish message.
 
+### mastergate
+
+- BUILT: Yes. `mastergate/mastercheck.wasm` (17,940 bytes), built from `mastergate/blood/` with Blood 0.0.30 for `wasm32-unknown-unknown`; static page `mastergate/index.html` with `core.js`, `app.js`, `styles.css`, and `sw.js`. The repo ships the gzip module as three 3,705-byte byte parts (`mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`; 11,115 bytes total), joined and decompressed by the page with `DecompressionStream("gzip")`.
+- TESTED: Yes. `blood check` ok, `blood lint` 0 findings. Node WASM check matches the `mastercheck` binary on all four test files. Playwright Chromium 161.0.8219.4 at 390x844 reported `Failures: 0` and `ALL CHECKS PASSED`, covering all four WAVs, offline reload, 390px width, 17px body text, 48px targets, footer line, and no external requests or errors.
+- VERIFIED: Yes. Page numbers match the `mastercheck` binary at 4 decimals on all four files, with 0.0000 LU and 0.0000 dB difference; every Smoke rule PASS/FAIL matches. The module uses the same Blood math as `mastercheck`. See `proof/mastergate_browser_test.txt` and `proof/mastergate_wasm_node.txt`.
+- PUBLISHED: Yes. Pushed to https://github.com/smxkeplugg-oss/blood-lab under `mastergate/` and `proof/`. The final tip SHA is reported in the finish message.
+
 ## What worked
 
 - Blood 0.0.30 installed from the official installer into the workspace.
@@ -31,96 +38,36 @@ The repository has a skill file for coding agents at `skills/blood/SKILL.md`. Th
 - Typed failures worked well for parsing errors: `parse_wav(...) -> WavData fails { WavError }`, with `?` for propagation and `try` / `catch` in `main`.
 - `mastercheck` checks all four files (30 s each) in about 0.09 s per file on this VM.
 - The generated binaries are single executables with no ffmpeg, sox, or Python dependency at runtime.
+- Blood 0.0.30 built a browser WebAssembly module with `blood build --target wasm32-unknown-unknown --emit cdylib`. The Blood WASM target worked; no local server fallback and no JS port of the analysis were needed.
+- `mg_analyze` receives normalized interleaved f64 samples from the JS WAV decoder. At 48 kHz its results match the native `mastercheck` binary exactly at 4 decimals.
+- The page works offline after load through a service worker; the Playwright test reloaded it offline and checked `mc_tone_30s.wav` with the same numbers.
 
 ## What broke and what was learned
 
-1. **No root and no system Clang.** The container has no Clang, and `sudo` is blocked. `apt-get download clang-18` failed with `E: Unable to locate package clang-18` because the image has no apt package lists. Fix: download the Ubuntu 24.04 Clang 18 `.deb` files directly from `archive.ubuntu.com` and unpack them with `dpkg-deb -x` into `.toolchain/clang18/root`. No root was needed.
-2. **One Clang package was a 404.** `libclang1-18_18.1.3-1_amd64.deb` returned 404 from the Ubuntu mirror path used. It was not needed.
-3. **LLVM GitHub release URLs returned 404.** This did not matter because the Ubuntu packages worked.
-4. **Blood check rejected `eprintln(...)?`.** `std.sys.Stdio.eprintln` does not return a failure in this version. Fix: call it without `?`.
-5. **Blood check rejected `rate * block_align`.** `rate` is `u32` and `block_align` is `u16`. Fix: `rate * block_align.to_u32()`.
-6. **One wavpeek test had a wrong expected value.** A 4-sample stereo file at 4 Hz has 2 frames, so duration is 0.5 s, not 1.0 s. Fixed the assertion.
-7. **The first error output was not useful.** It printed `blood failure: wavpeek.WavError`. Fix: `main` catches errors and prints `wavpeek: <message>` or `mastercheck: <message>`.
-8. **Lint advice.** Blood lint asked for `@derive(Copy)` on small structs, then later flagged two large structs for copying and flagged test-only helpers as unwired exports. Fix: removed `Copy` from the large `mastercheck` structs and marked helpers `priv`. Lint then reported 0 findings.
-9. **The reference script import order.** `tools/make_mastercheck_wavs.py` imported numpy before adding `.pydeps` to `sys.path`, so it failed once. Fixed by moving `sys.path.insert` before the numpy import.
-10. **True peak reference differs by about 0.005 dB.** Blood uses a 16-tap Hann-windowed sinc interpolator at 4x. The Python reference uses `scipy.signal.resample_poly` at 4x, which uses a different FIR. Both are 4x oversampling. The 0.005 dB difference comes from the filter design, not from a peak miss.
+1. No root and no system Clang: downloaded Ubuntu 24.04 Clang 18 debs into `.toolchain/clang18/root`; `libclang1-18` was a 404 and not needed; LLVM GitHub release URLs also returned 404.
+2. `blood check` rejected `eprintln(...)?` (no failure in this version); call without `?`.
+3. `rate * block_align` failed (u32 times u16); use `block_align.to_u32()`.
+4. One wavpeek test expected 1.0 s for a 2-frame, 4 Hz stereo file; fixed to 0.5 s.
+5. First error output was only `blood failure: wavpeek.WavError`; `main` now catches and prints `wavpeek: <message>` or `mastercheck: <message>`.
+6. Blood lint asked for `@derive(Copy)` on small structs, then flagged two large structs and test-only helpers; removed Copy from large structs, marked helpers `priv`; lint reported 0 findings.
+7. `tools/make_mastercheck_wavs.py` imported numpy before adding `.pydeps` to `sys.path`; moved the path insert first.
+8. True peak differs from the scipy reference by about 0.005 dB because Blood uses a 16-tap Hann-windowed sinc 4x interpolator while scipy uses a different FIR; both are 4x oversampling.
 
-## Install steps (exact, as run)
+Mastergate build issues (details in `mastergate/README.md`): `wasm-ld` was missing from PATH; `mastercheck` had no `@export` for cdylib; the new package needed `pub fn main()` and `ffi: Ffi { symbols: ["mg_analyze"] }`; `[f64]` slice length is elements, not bytes; headless Chromium needed libs unpacked under `/tmp/chromium-root`; large single wasm/gzip uploads failed, so the repo ships three 3,705-byte raw gzip parts joined in the page; the first screenshot fell back to monospace and the body stack was changed to sans-serif.
+
+## Install steps (done, short)
 
 Environment: Ubuntu 24.04.5 LTS, x86_64, 2 CPUs, 3.8 GiB RAM. Workspace root: `/workspace/chats/25c8324f33508a5f7d4a008d`.
 
-### 1. Blood compiler
+1. Blood 0.0.30: `curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh && sh /tmp/install.sh --root "$PWD/.blood"`; output `blood 0.0.30 (#b47e811c, store vintage #0a10e4f8)`. Toolchain in `.blood/` (not committed).
+2. Clang 18.1.3 (no root): downloaded `clang-18`, `libclang-cpp18`, `libllvm18`, `libclang-common-18-dev`, and `llvm-18-linker-tools` debs from `archive.ubuntu.com`, unpacked with `dpkg-deb -x` into `.toolchain/clang18/root`, and wrote a `.toolchain/bin/clang` wrapper (sets `LD_LIBRARY_PATH` to the unpacked libs) plus a `clang++` symlink. `clang --version` prints `Ubuntu clang version 18.1.3 (1)`. `wasm-ld` came from `lld-18`/`liblld-18` debs via `.toolchain/bin/wasm-ld`; `BLOOD_WASM_LD` points to it.
+3. Python reference: `python3 -m pip install --quiet --target .pydeps numpy scipy pyloudnorm`; versions `2.6.0 1.18.1`; `.pydeps/` is 211 MB, not committed. The WAV generator adds `.pydeps` to `sys.path` itself.
 
-```sh
-cd /workspace/chats/25c8324f33508a5f7d4a008d
-curl -fsSL https://blood-lang.org/install.sh -o /tmp/install.sh
-sh /tmp/install.sh --root "$PWD/.blood"
-export PATH="$PWD/.blood/bin:$PATH"
-blood --version
-```
-
-Output:
-
-```text
-blood 0.0.30 (#b47e811c, store vintage #0a10e4f8)
-```
-
-Note: the latest release was v0.0.30, newer than the v0.0.25 mentioned in the first request. The installer placed toolchains in `.blood/` inside the workspace.
-
-### 2. Clang 18 (no root)
-
-```sh
-cd /workspace/chats/25c8324f33508a5f7d4a008d
-mkdir -p .toolchain/clang18/debs .toolchain/clang18/root
-cd .toolchain/clang18/debs
-base=http://archive.ubuntu.com/ubuntu
-for p in \
-  pool/universe/l/llvm-toolchain-18/clang-18_18.1.3-1_amd64.deb \
-  pool/main/l/llvm-toolchain-18/libclang-cpp18_18.1.3-1_amd64.deb \
-  pool/main/l/llvm-toolchain-18/libllvm18_18.1.3-1_amd64.deb \
-  pool/universe/l/llvm-toolchain-18/libclang-common-18-dev_18.1.3-1_amd64.deb \
-  pool/universe/l/llvm-toolchain-18/llvm-18-linker-tools_18.1.3-1_amd64.deb ; do
-  curl -fsSL "$base/$p" -O || echo "failed: $p"
-done
-for f in *.deb; do dpkg-deb -x "$f" ../root; done
-cd ../..
-mkdir -p .toolchain/bin
-cat > .toolchain/bin/clang <<'EOF'
-#!/bin/sh
-HERE="$(cd "$(dirname "$0")/.." && pwd)"
-export LD_LIBRARY_PATH="$HERE/clang18/root/usr/lib/x86_64-linux-gnu:$HERE/clang18/root/usr/lib/llvm-18/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$HERE/clang18/root/usr/lib/llvm-18/bin/clang-18" "$@"
-EOF
-chmod +x .toolchain/bin/clang
-ln -sf clang .toolchain/bin/clang++
-export PATH="$PWD/.toolchain/bin:$PWD/.blood/bin:$PATH"
-clang --version
-```
-
-Output:
-
-```text
-Ubuntu clang version 18.1.3 (1)
-Target: x86_64-pc-linux-gnu
-Thread model: posix
-InstalledDir: /workspace/chats/25c8324f33508a5f7d4a008d/.toolchain/clang18/root/usr/lib/llvm-18/bin
-```
-
-### 3. Python reference tools
-
-```sh
-cd /workspace/chats/25c8324f33508a5f7d4a008d
-python3 -m pip install --quiet --target .pydeps numpy scipy pyloudnorm
-PYTHONPATH="$PWD/.pydeps" python3 -c "import numpy, scipy, pyloudnorm; print(numpy.__version__, scipy.__version__)"
-```
-
-Output: `2.6.0 1.18.1`. pyloudnorm installed from pip. `.pydeps/` is 211 MB and is not committed. The WAV generator adds `.pydeps` to `sys.path` itself.
+`.blood/`, `.toolchain/`, and `.pydeps/` still exist in the workspace. If they are missing after a restore, repeat these steps and the rebuild commands below.
 
 ## wavpeek: what it does
 
-`wavpeek` takes one path to a WAV file and prints sample rate, channels, bit depth, duration, and sample peak in dBFS. It parses RIFF/WAVE chunks itself and supports PCM 8/16/24/32, including PCM inside WAVE_FORMAT_EXTENSIBLE. It does not call ffmpeg.
-
-Run:
+`wavpeek` takes one WAV path and prints sample rate, channels, bit depth, duration, and sample peak in dBFS. It parses RIFF/WAVE chunks itself (PCM 8/16/24/32, including PCM inside WAVE_FORMAT_EXTENSIBLE) and does not call ffmpeg.
 
 ```sh
 cd /workspace/chats/25c8324f33508a5f7d4a008d/wavpeek
@@ -129,20 +76,7 @@ blood check && blood lint && blood test && blood build
 ./wavpeek ../test_tone.wav
 ```
 
-Real output:
-
-```text
-ok: check
-ok: 0 lint findings
-ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0
-ok: built wavpeek.main -> wavpeek
-file: ../test_tone.wav
-sample_rate: 44100 Hz
-channels: 2
-bit_depth: 16 bits
-duration: 1.000 s
-peak: -6.02 dBFS
-```
+Real output: `ok: check`; `ok: 0 lint findings`; `ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0`; `ok: built wavpeek.main -> wavpeek`. `test_tone.wav` reports 44100 Hz, 2 channels, 16 bits, 1.000 s, peak -6.02 dBFS (Python reference -6.021130 dBFS).
 
 ## mastercheck: Smoke Mix Lab master checker
 
@@ -227,88 +161,60 @@ ok listed=0 picked=10 executed=1 passed=10 failed=0 skipped=0 refused=0 cached=9
 ok: built mastercheck.main -> mastercheck
 ```
 
-A fresh run before the final test edit reported `executed=10 passed=10`. The 10 tests cover K-weighting 48 kHz coefficients, absolute gating, relative gating (drop and keep cases), all-silent blocks, duration tolerance at 1 ms, clip counting, smoke rule combinations, and true peak on a 6 kHz sine whose samples miss the peak.
+A fresh run before the final test edit reported `executed=10 passed=10`. Tests cover K-weighting 48 kHz coefficients, absolute gating, relative gating (drop and keep), all-silent blocks, duration tolerance at 1 ms, clip counting, smoke rule combinations, and true peak on a 6 kHz sine whose samples miss the peak.
 
-Normal mode output for `mc_tone_30s.wav`:
+Normal mode for `mc_tone_30s.wav`: 48000 Hz, 2 channels, 16 bits, duration 30.000 s, `integrated_loudness: -7.9588 LUFS`, `sample_peak: -7.9589 dBFS`, `true_peak: -7.9589 dBTP`, `clipped_samples: 0`, 297 loudness blocks.
 
-```text
-file: ../test_audio/mc_tone_30s.wav
-sample_rate: 48000 Hz
-channels: 2
-bit_depth: 16 bits
-duration: 30.000 s
-preview_length_ok: PASS
-integrated_loudness: -7.9588 LUFS
-sample_peak: -7.9589 dBFS
-true_peak: -7.9589 dBTP
-clipped_samples: 0
-loudness_blocks: 297
-```
-
-Smoke mode output for all four files:
-
-`mc_tone_30s.wav` (exit 0):
-
-```text
-Smoke Mix Lab delivery checks for ../test_audio/mc_tone_30s.wav
-master_loudness: -7.9588 LUFS (target -8.0 +/- 0.5 LU) PASS
-true_peak: -7.9589 dBTP (target < -1.0 dBTP) PASS
-preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
-clipped_samples: 0 (target 0) PASS
-RESULT: PASS
-```
-
-`mc_quiet.wav` (exit 1):
-
-```text
-Smoke Mix Lab delivery checks for ../test_audio/mc_quiet.wav
-master_loudness: -27.9588 LUFS (target -8.0 +/- 0.5 LU) FAIL
-true_peak: -27.9558 dBTP (target < -1.0 dBTP) PASS
-preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
-clipped_samples: 0 (target 0) PASS
-RESULT: FAIL
-```
-
-`mc_clipped.wav` (exit 1):
-
-```text
-Smoke Mix Lab delivery checks for ../test_audio/mc_clipped.wav
-master_loudness: 1.0552 LUFS (target -8.0 +/- 0.5 LU) FAIL
-true_peak: 0.0764 dBTP (target < -1.0 dBTP) FAIL
-preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
-clipped_samples: 589980 (target 0) FAIL
-RESULT: FAIL
-```
-
-`mc_wrong_length.wav` (exit 1):
-
-```text
-Smoke Mix Lab delivery checks for ../test_audio/mc_wrong_length.wav
-master_loudness: -7.9588 LUFS (target -8.0 +/- 0.5 LU) PASS
-true_peak: -7.9589 dBTP (target < -1.0 dBTP) PASS
-preview_length: 29.500 s (target 30.00 s +/- 0.001 s) FAIL
-clipped_samples: 0 (target 0) PASS
-RESULT: FAIL
-```
-
-Bad input checks (exit 2):
-
-```text
-$ ./mastercheck /tmp/badmc.wav
-mastercheck: file is too short to be a WAV file
-exit=2
-$ ./mastercheck --smoke /tmp/nope.wav
-mastercheck: cannot read /tmp/nope.wav
-exit=2
-$ ./mastercheck
-usage: mastercheck [--smoke] FILE.wav
-exit=2
-$ ./mastercheck --bogus ../test_audio/mc_tone_30s.wav
-usage: mastercheck [--smoke] FILE.wav
-exit=2
-```
+Smoke mode printed the four values and rule lines per file: `mc_tone_30s` PASS exit 0; `mc_quiet` FAIL (`master_loudness`) exit 1; `mc_clipped` FAIL (`master_loudness`, `true_peak`, `clipped_samples`) exit 1; `mc_wrong_length` FAIL (`preview_length`) exit 1. Bad input exits 2 with `mastercheck: ...` or the usage line (too-short WAV, missing file, missing argument, bad flag).
 
 Saved proof: `proof/mastercheck_reference.txt`, `proof/mastercheck_check.txt`, `proof/mastercheck_lint.txt`, `proof/mastercheck_test.txt`, `proof/mastercheck_build.txt`, `proof/mastercheck_runs.txt`, `proof/mastercheck_smoke.txt`, `proof/mastercheck_bad_input.txt`, `proof/mastercheck_env.txt`.
+
+## mastergate: browser checker
+
+`mastergate` is a static, phone-first page that runs the same Smoke Mix Lab checks as `mastercheck` fully in the browser. It has one drop zone / file picker, reads one WAV in JS, normalizes the samples to interleaved f64, and passes the buffer and format to `mg_analyze` in `mastercheck.wasm`. The Blood WASM target worked; no fallback server or JS analysis port was used. Full details, the WASM contract, and the failure notes are in `mastergate/README.md`.
+
+The page shows LUFS, true peak, duration, clips, and PASS/FAIL for each rule with its target: loudness -8.0 LUFS +/- 0.5 LU; true peak below -1.0 dBTP; length 30.00 s +/- 0.001 s; clipped samples 0. The footer is exactly `Mastering and mixing by Smoke Mix Lab, smokemixlab.org`. No signup, no analytics, no external requests. A service worker caches the page and the three gzip WASM parts for offline reloads.
+
+### Build and test (exact)
+
+```sh
+cd /workspace/chats/25c8324f33508a5f7d4a008d
+export PATH="$PWD/.toolchain/bin:$PWD/.blood/bin:$PATH"
+export BLOOD_WASM_LD="$PWD/.toolchain/bin/wasm-ld"
+cd mastergate/blood
+blood check
+blood lint
+blood build --release --opt z --lto full --target wasm32-unknown-unknown --emit cdylib -o ../mastercheck.wasm
+cd ..
+gzip -9 -n -c mastercheck.wasm > mastercheck.wasm.gz
+python3 - <<'EOF'
+from pathlib import Path
+gz = Path("mastercheck.wasm.gz").read_bytes()
+chunk = (len(gz) + 2) // 3
+for i in range(3):
+    Path(f"mastercheck.wasm.gz.{i+1}").write_bytes(gz[i*chunk:(i+1)*chunk])
+EOF
+cd ..
+node mastergate/test_wasm.cjs
+NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_browser.cjs
+```
+
+Real build output: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> ../mastercheck.wasm`. Build result: 17,940-byte WASM, gzip 11,115 bytes, three 3,705-byte parts. Serve `mastergate/` as static files; `test_browser.cjs` starts its own local HTTP server. Playwright Chromium 161.0.8219.4 was installed in `/tmp/mg-pw`; Chromium libs and fonts in `/tmp/chromium-root` (not committed). `test_browser.cjs` detects `/tmp/chromium-root` and sets `LD_LIBRARY_PATH` and `FONTCONFIG_PATH`. The test exited 0 with `Failures: 0` and `ALL CHECKS PASSED`; the real log is `proof/mastergate_browser_test.txt`.
+
+### Real browser results (390x844, Chromium, Playwright)
+
+| File | LUFS | True peak | Duration | Clips | Failed Smoke rules | Overall |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mc_tone_30s.wav` | -7.9588 | -7.9589 | 30.000 s | 0 | none | PASS |
+| `mc_quiet.wav` | -27.9588 | -27.9558 | 30.000 s | 0 | Loudness | FAIL |
+| `mc_clipped.wav` | 1.0552 | 0.0764 | 30.000 s | 589980 | Loudness, True peak, Clipped samples | FAIL |
+| `mc_wrong_length.wav` | -7.9588 | -7.9589 | 29.500 s | 0 | Length | FAIL |
+
+Page values matched the compiled `mastercheck` binary at 4 decimals (0.0000 LU and 0.0000 dB difference); all PASS/FAIL badges matched, with the target text beside each rule. The test also passed: no sideways scroll (`scrollWidth=390`, `innerWidth=390`), 17px body text, drop zone 148px tall, picker target 346x144px, exact footer, no forms/signup/links, no external requests, no console or page errors. Offline reload worked after the service worker took control, and an offline check of `mc_tone_30s.wav` returned `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0, PASS`.
+
+### Untested and limits
+
+Real phones (iOS Safari, Android Chrome), Firefox, other widths, and HTTPS deployment were not tested; proof is headless Chromium 161 at 390x844 only. Only 48 kHz stereo 16-bit WAVs were tested; 8/24/32-bit, mono, and WAVE_FORMAT_EXTENSIBLE decode paths exist but are untested in the browser, as are invalid WAV errors, huge files, and out-of-memory behavior. Screenshots are local only: `proof/mastergate_*.png` (not committed). No deploy to smokemixlab.org or any live site.
 
 ## Files
 
@@ -316,6 +222,14 @@ Saved proof: `proof/mastercheck_reference.txt`, `proof/mastercheck_check.txt`, `
 - `wavpeek/wavpeek`: built binary (not committed).
 - `mastercheck/package.blood`, `mastercheck/main.blood`: mastercheck source and tests.
 - `mastercheck/mastercheck`: built binary (not committed).
+- `mastergate/blood/package.blood`, `mastergate/blood/main.blood`: Blood WASM package source, same analysis math as `mastercheck`, with `@export("mg_analyze")`.
+- `mastergate/mastercheck.wasm`: local built WASM module, 17,940 bytes (not committed).
+- `mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`: committed 3,705-byte gzip byte parts loaded and joined by the page.
+- `mastergate/index.html`, `styles.css`, `core.js`, `app.js`, `sw.js`: static page, JS WAV decoder, WASM caller, and offline service worker.
+- `mastergate/test_wasm.cjs`: Node check of WASM against the four WAVs.
+- `mastergate/test_browser.cjs`: Playwright browser proof script.
+- `proof/mastergate_wasm_node.txt`, `proof/mastergate_browser_test.txt`: saved real mastergate output.
+- `proof/mastergate_*.png`: local screenshots from the Playwright proof (not committed).
 - `tools/make_wav.py`: generates `test_tone.wav`.
 - `tools/make_mastercheck_wavs.py`: generates the four test WAVs and prints pyloudnorm/scipy reference values.
 - `test_tone.wav`: generated wavpeek test file (not committed).
@@ -326,4 +240,4 @@ Saved proof: `proof/mastercheck_reference.txt`, `proof/mastercheck_check.txt`, `
 
 ## Published
 
-Pushed to https://github.com/smxkeplugg-oss/blood-lab with the GitHub tool. Repository is public. The wavpeek commit is `17a12bbda0b5b4562bb901dcb9171959fa980b55`; the mastercheck tip SHA is reported in the finish message.
+Pushed to https://github.com/smxkeplugg-oss/blood-lab with the GitHub tool. Repository is public. The wavpeek commit is `17a12bbda0b5b4562bb901dcb9171959fa980b55`. The mastercheck tip before mastergate was `1130b5b00f564c335047a2c63fd8ca9209a23827`. The mastergate commits are in the repository under `mastergate/` and `proof/`; the final tip SHA is reported in the finish message.
