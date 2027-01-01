@@ -1,0 +1,133 @@
+Browser: Chromium 161.0.8219.4 (Playwright, headless)
+Viewport: 390x844, deviceScaleFactor 2, isMobile true, hasTouch true
+URL: http://127.0.0.1:34437/
+Mastercheck binary: /workspace/chats/25c8324f33508a5f7d4a008d/mastercheck/mastercheck
+
+PASS: initial result card is hidden
+PASS: body font size is 17px | 17px
+PASS: drop zone height is at least 48px | 148.0px
+PASS: file picker target is at least 48px | 346.0x144.0px
+PASS: no sideways scroll at 390px | scrollWidth=390 innerWidth=390
+PASS: footer exact line | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: no signup fields, forms, or external links | forms=0 signupInputs=0 links=0
+
+=== mc_tone_30s.wav ===
+mastercheck binary: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 clips
+page: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 | overall PASS | All four Smoke rules passed.
+PASS: result card shown, no error | none
+PASS: LUFS display matches binary text | -7.9588 LUFS vs -7.9588 LUFS
+PASS: true peak display matches binary text | -7.9589 dBTP vs -7.9589 dBTP
+PASS: duration display matches binary text | 30.000 s vs 30.000 s
+PASS: clipped samples display matches binary text | 0 vs 0
+PASS: LUFS within 0.01 LU of binary | 0
+PASS: true peak within 0.01 dB of binary | 0
+PASS: file line shows name and format | mc_tone_30s.wav · 48000 Hz · 2 channels · 16-bit
+PASS: overall status matches expected and binary rules | PASS
+PASS: four Smoke rule rows shown | 4
+PASS: rule loudness status is PASS | badge=PASS data=pass
+PASS: rule loudness target text | Target: -8.0 LUFS ± 0.5 LU
+PASS: rule true-peak status is PASS | badge=PASS data=pass
+PASS: rule true-peak target text | Target: below -1.0 dBTP
+PASS: rule length status is PASS | badge=PASS data=pass
+PASS: rule length target text | Target: 30.00 s ± 0.001 s
+PASS: rule clips status is PASS | badge=PASS data=pass
+PASS: rule clips target text | Target: 0
+PASS: rule values match result measurements
+PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: body font remains 17px | 17px
+PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+screenshot: proof/mastergate_mc_tone_30s.png
+
+=== mc_quiet.wav ===
+mastercheck binary: -27.9588 LUFS, -27.9558 dBTP, 30.000 s, 0 clips
+page: -27.9588 LUFS, -27.9558 dBTP, 30.000 s, 0 | overall FAIL | Failed rules: Loudness.
+PASS: result card shown, no error | none
+PASS: LUFS display matches binary text | -27.9588 LUFS vs -27.9588 LUFS
+PASS: true peak display matches binary text | -27.9558 dBTP vs -27.9558 dBTP
+PASS: duration display matches binary text | 30.000 s vs 30.000 s
+PASS: clipped samples display matches binary text | 0 vs 0
+PASS: LUFS within 0.01 LU of binary | 0
+PASS: true peak within 0.01 dB of binary | 0
+PASS: file line shows name and format | mc_quiet.wav · 48000 Hz · 2 channels · 16-bit
+PASS: overall status matches expected and binary rules | FAIL
+PASS: four Smoke rule rows shown | 4
+PASS: rule loudness status is FAIL | badge=FAIL data=fail
+PASS: rule loudness target text | Target: -8.0 LUFS ± 0.5 LU
+PASS: rule true-peak status is PASS | badge=PASS data=pass
+PASS: rule true-peak target text | Target: below -1.0 dBTP
+PASS: rule length status is PASS | badge=PASS data=pass
+PASS: rule length target text | Target: 30.00 s ± 0.001 s
+PASS: rule clips status is PASS | badge=PASS data=pass
+PASS: rule clips target text | Target: 0
+PASS: rule values match result measurements
+PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: body font remains 17px | 17px
+PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+screenshot: proof/mastergate_mc_quiet.png
+
+=== mc_clipped.wav ===
+mastercheck binary: 1.0552 LUFS, 0.0764 dBTP, 30.000 s, 589980 clips
+page: 1.0552 LUFS, 0.0764 dBTP, 30.000 s, 589980 | overall FAIL | Failed rules: Loudness, True peak, Clipped samples.
+PASS: result card shown, no error | none
+PASS: LUFS display matches binary text | 1.0552 LUFS vs 1.0552 LUFS
+PASS: true peak display matches binary text | 0.0764 dBTP vs 0.0764 dBTP
+PASS: duration display matches binary text | 30.000 s vs 30.000 s
+PASS: clipped samples display matches binary text | 589980 vs 589980
+PASS: LUFS within 0.01 LU of binary | 0
+PASS: true peak within 0.01 dB of binary | 0
+PASS: file line shows name and format | mc_clipped.wav · 48000 Hz · 2 channels · 16-bit
+PASS: overall status matches expected and binary rules | FAIL
+PASS: four Smoke rule rows shown | 4
+PASS: rule loudness status is FAIL | badge=FAIL data=fail
+PASS: rule loudness target text | Target: -8.0 LUFS ± 0.5 LU
+PASS: rule true-peak status is FAIL | badge=FAIL data=fail
+PASS: rule true-peak target text | Target: below -1.0 dBTP
+PASS: rule length status is PASS | badge=PASS data=pass
+PASS: rule length target text | Target: 30.00 s ± 0.001 s
+PASS: rule clips status is FAIL | badge=FAIL data=fail
+PASS: rule clips target text | Target: 0
+PASS: rule values match result measurements
+PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: body font remains 17px | 17px
+PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+screenshot: proof/mastergate_mc_clipped.png
+
+=== mc_wrong_length.wav ===
+mastercheck binary: -7.9588 LUFS, -7.9589 dBTP, 29.500 s, 0 clips
+page: -7.9588 LUFS, -7.9589 dBTP, 29.500 s, 0 | overall FAIL | Failed rules: Length.
+PASS: result card shown, no error | none
+PASS: LUFS display matches binary text | -7.9588 LUFS vs -7.9588 LUFS
+PASS: true peak display matches binary text | -7.9589 dBTP vs -7.9589 dBTP
+PASS: duration display matches binary text | 29.500 s vs 29.500 s
+PASS: clipped samples display matches binary text | 0 vs 0
+PASS: LUFS within 0.01 LU of binary | 0
+PASS: true peak within 0.01 dB of binary | 0
+PASS: file line shows name and format | mc_wrong_length.wav · 48000 Hz · 2 channels · 16-bit
+PASS: overall status matches expected and binary rules | FAIL
+PASS: four Smoke rule rows shown | 4
+PASS: rule loudness status is PASS | badge=PASS data=pass
+PASS: rule loudness target text | Target: -8.0 LUFS ± 0.5 LU
+PASS: rule true-peak status is PASS | badge=PASS data=pass
+PASS: rule true-peak target text | Target: below -1.0 dBTP
+PASS: rule length status is FAIL | badge=FAIL data=fail
+PASS: rule length target text | Target: 30.00 s ± 0.001 s
+PASS: rule clips status is PASS | badge=PASS data=pass
+PASS: rule clips target text | Target: 0
+PASS: rule values match result measurements
+PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
+PASS: body font remains 17px | 17px
+PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+screenshot: proof/mastergate_mc_wrong_length.png
+
+=== Offline reload after load ===
+PASS: service worker controls page
+PASS: page reloads offline
+PASS: offline check matches binary and passes | -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 | PASS
+screenshot: proof/mastergate_offline_390.png
+PASS: no external network requests | none
+PASS: no browser console errors | none
+PASS: no uncaught page errors | none
+
+Failures: 0
+Result: ALL CHECKS PASSED
+TEST EXIT: 0
