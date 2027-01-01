@@ -2,6 +2,10 @@
 
 Phone-first static page that runs the Smoke Mix Lab checks fully in the browser with Blood WebAssembly. No server analysis, no signup, no external requests, works offline after load.
 
+Live URL: https://mastergate-6kq.pages.dev/ (Cloudflare Pages project `mastergate`, direct upload, HTTPS).
+
+Under the result card is the line `Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org`, with the link on `smokemixlab.org`.
+
 ## What it does
 
 - One drop zone and file picker; accepts one WAV.
@@ -30,7 +34,8 @@ The Blood WASM target worked. No local server fallback and no JS port of the ana
 - `app.js`: fetches the three parts as `ArrayBuffer` chunks, joins them, decompresses with `DecompressionStream("gzip")`, instantiates the module, renders the result card.
 - `sw.js`: offline cache.
 - `test_wasm.cjs`: Node check of WASM against the four WAVs.
-- `test_browser.cjs`: Playwright Chromium proof script.
+- `test_browser.cjs`: Playwright Chromium local proof script.
+- `test_live.cjs`: Playwright Chromium live proof script for https://mastergate-6kq.pages.dev/.
 
 ## Build
 
@@ -82,6 +87,7 @@ cd /workspace/chats/25c8324f33508a5f7d4a008d
 mkdir -p /tmp/mg-pw && cd /tmp/mg-pw && npm init -y && npm install playwright && npx playwright install chromium
 cd /workspace/chats/25c8324f33508a5f7d4a008d
 NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_browser.cjs
+NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_live.cjs
 ```
 
 In this container Chromium needed Ubuntu libs unpacked at `/tmp/chromium-root`; `test_browser.cjs` detects that directory and sets `LD_LIBRARY_PATH` and `FONTCONFIG_PATH`. Playwright and Chromium live in `/tmp` and are not committed.
@@ -97,7 +103,9 @@ The test starts its own local static HTTP server on a random port, loads the pag
 
 Differences were 0.0000 LU and 0.0000 dB at the displayed precision. Full-precision Node WASM output is in `proof/mastergate_wasm_node.txt`.
 
-Page checks passed: body 17px; drop zone 148px tall; file picker target 346x144px; `scrollWidth=390`, `bodyScrollWidth=390`, `innerWidth=390` before and after results; exact footer line before and after results; no forms, signup fields, or links; no external network requests; no console or page errors. Offline reload passed after the service worker took control, and an offline check of `mc_tone_30s.wav` returned `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0, PASS`.
+Page checks passed: body 17px; drop zone 148px tall; file picker target 346x144px; `scrollWidth=390`, `bodyScrollWidth=390`, `innerWidth=390` before and after results; exact footer line before and after results; no forms or signup fields; one link to https://smokemixlab.org/ in the note; no external network requests; no console or page errors. Offline reload passed after the service worker took control, and an offline check of `mc_tone_30s.wav` returned `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0, PASS`.
+
+Live checks (`test_live.cjs`): root returns HTTP 200 over HTTPS; all 8 site files are HTTP 200 and byte identical to local (`/index.html` redirects 308 to `/`); all 3 WASM gzip parts return 200; live `mc_tone_30s.wav` gives `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0`, overall `PASS`; body 17px; `scrollWidth=390`, `innerWidth=390`; note and link exact; footer exact; no external requests, console errors, or page errors; cache `mastergate-v2` holds all 8 paths; offline reload works and offline WAV check gives `-7.9588 LUFS, PASS`. Real log: `proof/mastergate_live_test.txt`.
 
 ## What did not work
 
@@ -113,6 +121,14 @@ Page checks passed: body 17px; drop zone 148px tall; file picker target 346x144p
 
 - Real phones and other browsers were not tested. Proof is headless Chromium 161 via Playwright at 390x844 only; iOS Safari, Android Chrome, Firefox, and other widths are untested. Gzip loading requires `DecompressionStream`, which modern browsers provide.
 - The four test WAVs are 48 kHz stereo 16-bit. The JS decoder implements 8/16/24/32-bit PCM, mono, and WAVE_FORMAT_EXTENSIBLE, but only 16-bit stereo files were tested in the browser. Invalid or non-WAV files, huge files, and out-of-memory behavior are untested in the browser.
-- Offline reload was tested only on localhost with headless Chromium; service workers require HTTPS or localhost. The page was not deployed to smokemixlab.org or any live site.
+- Offline reload was tested on localhost and on the live HTTPS pages.dev site with headless Chromium; service workers require HTTPS or localhost. No custom domain was added, and smokemixlab.org itself was not edited.
 - Screenshots are saved locally only: `proof/mastergate_initial_390.png`, `proof/mastergate_mc_tone_30s.png`, `proof/mastergate_mc_quiet.png`, `proof/mastergate_mc_clipped.png`, `proof/mastergate_mc_wrong_length.png`, `proof/mastergate_offline_390.png`. They are not committed; rerun `test_browser.cjs` to regenerate them.
 - `mastergate/mastercheck.wasm` and `mastergate/mastercheck.wasm.gz` are local build outputs and are not committed. The repo ships the three gzip parts the page actually loads.
+
+## Live deploy notes
+
+- Cloudflare Pages project: `mastergate` (account `0ffd02ee02c783d91df54ea6b703b74c`), production URL https://mastergate-6kq.pages.dev/. The name `mastergate` was free.
+- Direct upload used `CLOUDFLARE_UPLOAD_PAGES_ASSETS` with wrangler's key `blake3(base64(content) + extension_without_dot)[:32]`, then `CLOUDFLARE_CREATE_PAGES_DEPLOYMENT` with manifest keys starting with `/`. Only the 8 site files were deployed.
+- `/index.html` returns HTTP 308 to `/`; `/` returns HTTP 200 and is byte identical to `index.html`. All other 7 files return HTTP 200 and are byte identical.
+- Service worker cache is `mastergate-v2`; cached paths are `/`, `/index.html`, `/styles.css`, `/core.js`, `/app.js`, and the three `mastercheck.wasm.gz.*` parts.
+- Live screenshots are local only: `proof/mastergate_live_result_390.png` and `proof/mastergate_live_offline_390.png`.
