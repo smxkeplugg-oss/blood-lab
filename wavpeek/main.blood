@@ -1,0 +1,375 @@
+namespace wavpeek
+
+/// Errors returned by the WAV parser.
+@derive(Copy, Eq, Show)
+pub enum WavError {
+    TooShort,
+    NotRiff,
+    NotWave,
+    BadChunk,
+    MissingFmt,
+    MissingData,
+    BadFmt,
+    BadChannels,
+    BadRate,
+    UnsupportedFormat,
+    BadBits,
+}
+
+/// Parsed WAV facts.
+@derive(Copy)
+pub struct WavInfo {
+    pub sample_rate: u64,
+    pub channels: u64,
+    pub bits: u64,
+    pub frames: u64,
+    pub duration: f64,
+    pub peak_dbfs: f64,
+}
+
+/// A short message for each parse error.
+pub fn WavError.message(e: WavError) -> str {
+    match e {
+        .TooShort => "file is too short to be a WAV file",
+        .NotRiff => "file does not start with RIFF",
+        .NotWave => "RIFF form type is not WAVE",
+        .BadChunk => "a chunk extends past the end of the file",
+        .MissingFmt => "no fmt chunk",
+        .MissingData => "no data chunk",
+        .BadFmt => "fmt chunk is too short or has a bad block align",
+        .BadChannels => "channel count is zero",
+        .BadRate => "sample rate is zero",
+        .UnsupportedFormat => "audio format is not PCM",
+        .BadBits => "unsupported bit depth for this format",
+    }
+}
+
+fn u16_le(d: [u8], at: u64) -> u64 {
+    d[at].to_u64() | (d[at + 1].to_u64() << 8)
+}
+
+fn u32_le(d: [u8], at: u64) -> u64 {
+    d[at].to_u64()
+        | (d[at + 1].to_u64() << 8)
+        | (d[at + 2].to_u64() << 16)
+        | (d[at + 3].to_u64() << 24)
+}
+
+fn tag_at(d: [u8], at: u64, tag: str) -> bool {
+    if at + 4 > d.len() {
+        return false
+    }
+    d[at] == tag.byte(0)
+        && d[at + 1] == tag.byte(1)
+        && d[at + 2] == tag.byte(2)
+        && d[at + 3] == tag.byte(3)
+}
+
+/// One PCM sample at byte offset `at`, normalized to [-1, 1].
+fn sample_at(d: [u8], at: u64, bits: u64) -> f64 {
+    if bits == 8 {
+        let raw = d[at].to_i64()
+        (raw - 128).to_f64() / 128.0
+    } else if bits == 16 {
+        let raw = u16_le(d, at)
+        let signed = if raw >= 32768 { raw.to_i64() - 65536 } else { raw.to_i64() }
+        signed.to_f64() / 32768.0
+    } else if bits == 24 {
+        let raw = d[at].to_u64() | (d[at + 1].to_u64() << 8) | (d[at + 2].to_u64() << 16)
+        let signed = if raw >= 8388608 { raw.to_i64() - 16777216 } else { raw.to_i64() }
+        signed.to_f64() / 8388608.0
+    } else {
+        let raw = u32_le(d, at)
+        let signed = if raw >= 2147483648 { raw.to_i64() - 4294967296 } else { raw.to_i64() }
+        signed.to_f64() / 2147483648.0
+    }
+}
+
+/// Parse a WAV file from raw bytes and compute its peak level.
+pub fn parse_wav(d: [u8]) -> WavInfo fails { WavError } {
+    if d.len() < 12 {
+        fail .TooShort
+    }
+    if !tag_at(d, 0, "RIFF") {
+        fail .NotRiff
+    }
+    if !tag_at(d, 8, "WAVE") {
+        fail .NotWave
+    }
+
+    let fmt_found = false
+    let fmt_at: u64 = 0
+    let fmt_size: u64 = 0
+    let data_found = false
+    let data_at: u64 = 0
+    let data_size: u64 = 0
+
+    let pos: u64 = 12
+    while pos + 8 <= d.len() {
+        let size = u32_le(d, pos + 4)
+        let body = pos + 8
+        if size > d.len() - body {
+            fail .BadChunk
+        }
+        if tag_at(d, pos, "fmt ") && !fmt_found {
+            fmt_found = true
+            fmt_at = body
+            fmt_size = size
+        }
+        if tag_at(d, pos, "data") && !data_found {
+            data_found = true
+            data_at = body
+            data_size = size
+        }
+        pos = body + size + (size & 1)
+    }
+
+    if !fmt_found {
+        fail .MissingFmt
+    }
+    if !data_found {
+        fail .MissingData
+    }
+    if fmt_size < 16 {
+        fail .BadFmt
+    }
+
+    let format = u16_le(d, fmt_at)
+    let channels = u16_le(d, fmt_at + 2)
+    let sample_rate = u32_le(d, fmt_at + 4)
+    let block_align = u16_le(d, fmt_at + 12)
+    let bits = u16_le(d, fmt_at + 14)
+
+    // WAVE_FORMAT_EXTENSIBLE carries the real format tag in its subformat.
+    let effective_format = if format == 65534 {
+        if fmt_size < 40 {
+            fail .BadFmt
+        }
+        u16_le(d, fmt_at + 24)
+    } else {
+        format
+    }
+
+    if channels == 0 {
+        fail .BadChannels
+    }
+    if sample_rate == 0 {
+        fail .BadRate
+    }
+    if effective_format != 1 {
+        fail .UnsupportedFormat
+    }
+    if bits != 8 && bits != 16 && bits != 24 && bits != 32 {
+        fail .BadBits
+    }
+
+    let bytes_per_sample = bits / 8
+    if block_align == 0 || block_align < channels * bytes_per_sample {
+        fail .BadFmt
+    }
+
+    let frames = data_size / block_align
+    let duration = frames.to_f64() / sample_rate.to_f64()
+
+    let peak_norm: f64 = 0.0
+    let frame: u64 = 0
+    while frame < frames {
+        let base = data_at + frame * block_align
+        let ch: u64 = 0
+        while ch < channels {
+            let value = sample_at(d, base + ch * bytes_per_sample, bits)
+            let level = std.f64.abs(value)
+            if level > peak_norm {
+                peak_norm = level
+            }
+            ch += 1
+        }
+        frame += 1
+    }
+
+    let peak_dbfs = if peak_norm <= 0.0 {
+        std.f64.NEG_INFINITY
+    } else {
+        20.0 * std.f64.log10(peak_norm)
+    }
+
+    WavInfo {
+        sample_rate,
+        channels,
+        bits,
+        frames,
+        duration,
+        peak_dbfs,
+    }
+}
+
+/// Format the report printed by the CLI.
+pub fn format_report(path: str, info: WavInfo) -> str {
+    let peak_text = if info.peak_dbfs == std.f64.NEG_INFINITY {
+        "-inf"
+    } else {
+        std.text.fmt_f64_fixed(info.peak_dbfs, 2)
+    }
+    "file: $path\nsample_rate: ${info.sample_rate} Hz\nchannels: ${info.channels}\nbit_depth: ${info.bits} bits\nduration: ${std.text.fmt_f64_fixed(info.duration, 3)} s\npeak: $peak_text dBFS\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: wavpeek FILE.wav")
+        return 2
+    }
+    try {
+        let bytes = std.sys.Fs.read(args[0])?
+        let info = parse_wav(bytes)?
+        std.sys.Stdio.write_out(format_report(args[0], info))?
+        0
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("wavpeek: cannot read ${args[0]}")
+            1
+        },
+        e => {
+            std.sys.Stdio.eprintln("wavpeek: ${WavError.message(e)}")
+            1
+        },
+    }
+}
+
+// ---- tests ----
+
+priv fn push_tag(mut v: Vec<u8>, tag: str) {
+    let i: u64 = 0
+    while i < 4 {
+        v.push(tag.byte(i))
+        i += 1
+    }
+}
+
+priv fn make_wav(format: u16, channels: u16, rate: u32, bits: u16, data: [u8]) -> Vec<u8> {
+    let v = Vec.new<u8>()
+    push_tag(mut v, "RIFF")
+    v.push_u32_le((36 + data.len()).to_u32())
+    push_tag(mut v, "WAVE")
+    push_tag(mut v, "fmt ")
+    v.push_u32_le(16)
+    v.push_u16_le(format)
+    v.push_u16_le(channels)
+    v.push_u32_le(rate)
+    let block_align = channels * (bits / 8)
+    v.push_u32_le(rate * block_align.to_u32())
+    v.push_u16_le(block_align)
+    v.push_u16_le(bits)
+    push_tag(mut v, "data")
+    v.push_u32_le(data.len().to_u32())
+    v.push_bytes(data)
+    v
+}
+
+priv fn pcm16_samples() -> Vec<u8> {
+    let d = Vec.new<u8>()
+    d.push_u16_le(0)
+    d.push_u16_le(16384)
+    d.push_u16_le(49152)
+    d.push_u16_le(8192)
+    d
+}
+
+test "parses a 16-bit stereo WAV header and peak" {
+    let data = pcm16_samples()
+    let wav = make_wav(1, 2, 4, 16, data)
+    let info = parse_wav(wav)?
+    assert info.sample_rate == 4
+    assert info.channels == 2
+    assert info.bits == 16
+    assert info.frames == 2
+    assert info.duration == 0.5
+    let diff = std.f64.abs(info.peak_dbfs - (-6.0206))
+    assert diff < 0.001
+}
+
+test "computes peak for 8-bit unsigned PCM" {
+    let d = Vec.new<u8>()
+    d.push_byte(128)
+    d.push_byte(192)
+    d.push_byte(64)
+    let wav = make_wav(1, 1, 3, 8, d)
+    let info = parse_wav(wav)?
+    assert info.bits == 8
+    assert info.frames == 3
+    assert info.duration == 1.0
+    let diff = std.f64.abs(info.peak_dbfs - (-6.0206))
+    assert diff < 0.001
+}
+
+test "computes peak for 24-bit PCM" {
+    let d = Vec.new<u8>()
+    d.push_byte(0)
+    d.push_byte(0)
+    d.push_byte(64)
+    d.push_byte(0)
+    d.push_byte(0)
+    d.push_byte(192)
+    let wav = make_wav(1, 1, 2, 24, d)
+    let info = parse_wav(wav)?
+    assert info.bits == 24
+    assert info.frames == 2
+    assert info.duration == 1.0
+    let diff = std.f64.abs(info.peak_dbfs - (-6.0206))
+    assert diff < 0.001
+}
+
+test "computes peak for 32-bit PCM" {
+    let d = Vec.new<u8>()
+    d.push_u32_le(1073741824)
+    d.push_u32_le(3221225472)
+    let wav = make_wav(1, 1, 2, 32, d)
+    let info = parse_wav(wav)?
+    assert info.bits == 32
+    assert info.frames == 2
+    assert info.duration == 1.0
+    let diff = std.f64.abs(info.peak_dbfs - (-6.0206))
+    assert diff < 0.001
+}
+
+test "silence gives negative infinity" {
+    let d = Vec.new<u8>()
+    d.push_u16_le(0)
+    d.push_u16_le(0)
+    let wav = make_wav(1, 1, 2, 16, d)
+    let info = parse_wav(wav)?
+    assert info.peak_dbfs == std.f64.NEG_INFINITY
+    let report = format_report("silence.wav", info)
+    assert report.contains("peak: -inf dBFS")
+}
+
+test "rejects short input" {
+    let r = try parse_wav(b"RIFF")
+    assert r.is_err()
+}
+
+test "rejects non-RIFF input" {
+    let r = try parse_wav(b"JUNK1234WAVE")
+    assert r.is_err()
+}
+
+test "rejects a WAV with no fmt chunk" {
+    let head: [u8; 12] = [82, 73, 70, 70, 36, 0, 0, 0, 87, 65, 86, 69]
+    let r = try parse_wav(head)
+    assert r.is_err()
+}
+
+test "rejects a WAV with data but no fmt chunk" {
+    let wav = make_wav(1, 1, 8000, 16, pcm16_samples())
+    // Remove the fmt chunk by building a file with only a data chunk.
+    let v = Vec.new<u8>()
+    push_tag(mut v, "RIFF")
+    v.push_u32_le(44)
+    push_tag(mut v, "WAVE")
+    push_tag(mut v, "data")
+    v.push_u32_le(8)
+    v.push_bytes(pcm16_samples())
+    let r = try parse_wav(v)
+    assert r.is_err()
+    assert wav.len() > 0
+}
