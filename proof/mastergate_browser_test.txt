@@ -1,6 +1,6 @@
 Browser: Chromium 161.0.8219.4 (Playwright, headless)
 Viewport: 390x844, deviceScaleFactor 2, isMobile true, hasTouch true
-URL: http://127.0.0.1:34437/
+URL: http://127.0.0.1:35787/
 Mastercheck binary: /workspace/chats/25c8324f33508a5f7d4a008d/mastercheck/mastercheck
 
 PASS: initial result card is hidden
@@ -9,7 +9,8 @@ PASS: drop zone height is at least 48px | 148.0px
 PASS: file picker target is at least 48px | 346.0x144.0px
 PASS: no sideways scroll at 390px | scrollWidth=390 innerWidth=390
 PASS: footer exact line | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
-PASS: no signup fields, forms, or external links | forms=0 signupInputs=0 links=0
+PASS: result note exact line and smokemixlab.org link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org | link=smokemixlab.org -> https://smokemixlab.org/
+PASS: no signup fields or forms, one smokemixlab.org link | forms=0 signupInputs=0 links=1
 
 === mc_tone_30s.wav ===
 mastercheck binary: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 clips
@@ -36,6 +37,8 @@ PASS: rule values match result measurements
 PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
 PASS: body font remains 17px | 17px
 PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note line remained with link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note sits under result card | cardBottom=1184.0 noteTop=1196.0
 screenshot: proof/mastergate_mc_tone_30s.png
 
 === mc_quiet.wav ===
@@ -63,6 +66,8 @@ PASS: rule values match result measurements
 PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
 PASS: body font remains 17px | 17px
 PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note line remained with link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note sits under result card | cardBottom=1184.0 noteTop=1196.0
 screenshot: proof/mastergate_mc_quiet.png
 
 === mc_clipped.wav ===
@@ -90,6 +95,8 @@ PASS: rule values match result measurements
 PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
 PASS: body font remains 17px | 17px
 PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note line remained with link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note sits under result card | cardBottom=1183.5 noteTop=1195.5
 screenshot: proof/mastergate_mc_clipped.png
 
 === mc_wrong_length.wav ===
@@ -117,6 +124,8 @@ PASS: rule values match result measurements
 PASS: no sideways scroll after result | scrollWidth=390 bodyScrollWidth=390 innerWidth=390
 PASS: body font remains 17px | 17px
 PASS: footer exact line remained | Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note line remained with link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
+PASS: result note sits under result card | cardBottom=1184.0 noteTop=1196.0
 screenshot: proof/mastergate_mc_wrong_length.png
 
 === Offline reload after load ===
