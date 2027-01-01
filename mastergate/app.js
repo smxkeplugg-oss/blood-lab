@@ -35,13 +35,26 @@
     return value.toFixed(digits);
   }
 
+  var WASM_PARTS = [
+    "./mastercheck.wasm.gz.b64.1",
+    "./mastercheck.wasm.gz.b64.2",
+    "./mastercheck.wasm.gz.b64.3"
+  ];
+
   var wasmReady = (async function () {
-    var response = await fetch("./mastercheck.wasm.gz");
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    var responses = await Promise.all(WASM_PARTS.map(function (url) {
+      return fetch(url).then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.text();
+      });
+    }));
+    var base64 = responses.join("").replace(/\s+/g, "");
+    var binary = atob(base64);
+    var compressed = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) compressed[i] = binary.charCodeAt(i);
     if (typeof DecompressionStream !== "function") {
       throw new Error("this browser cannot decompress gzip");
     }
-    var compressed = await response.arrayBuffer();
     var stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
     var bytes = await new Response(stream).arrayBuffer();
     var result = await WebAssembly.instantiate(bytes, {});
