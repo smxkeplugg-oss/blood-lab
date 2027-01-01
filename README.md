@@ -234,4 +234,4 @@ The 9 tests in `wavpeek/main.blood` cover:
 
 ## Published
 
-Pushed to https://github.com/smxkeplugg-oss/blood-lab with the GitHub tool. Commit SHA: pending final update.
+Pushed to https://github.com/smxkeplugg-oss/blood-lab with the GitHub tool. Repository is public. Commit SHA for the code and README: `17a12bbda0b5b4562bb901dcb9171959fa980b55`. A later small commit updates this SHA text; the final tip SHA is reported in the finish message.
