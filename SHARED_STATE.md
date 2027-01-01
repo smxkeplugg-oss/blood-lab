@@ -1,4 +1,4 @@
-# SHARED_STATE: Blood lab (wavpeek and mastercheck)
+# SHARED_STATE: Blood lab (wavpeek, mastercheck, and mastergate)
 
 ## State
 
@@ -10,7 +10,9 @@
 - Python reference deps: numpy 2.6.0, scipy 1.18.1, pyloudnorm, installed at `.pydeps/` with pip (211 MB, not committed).
 - wavpeek: BUILT (182688 bytes), TESTED (9/9), VERIFIED (peak -6.02 dBFS vs Python -6.021130), PUBLISHED.
 - mastercheck: BUILT (`mastercheck/mastercheck`, 203168 bytes), TESTED (10/10), VERIFIED (LUFS difference max 0.00004 LU vs pyloudnorm DeMan), PUBLISHED to the same repo.
-- PUBLISHED repo: https://github.com/smxkeplugg-oss/blood-lab (public). wavpeek commit `17a12bbda0b5b4562bb901dcb9171959fa980b55`. mastercheck tip SHA is reported in the finish message.
+- PUBLISHED repo: https://github.com/smxkeplugg-oss/blood-lab (public). wavpeek commit `17a12bbda0b5b4562bb901dcb9171959fa980b55`. mastercheck tip before mastergate was `1130b5b00f564c335047a2c63fd8ca9209a23827`.
+- mastergate: BUILT (`mastergate/mastercheck.wasm`, 17,940 bytes, Blood 0.0.30 `wasm32-unknown-unknown` cdylib; static page in `mastergate/`). TESTED (`blood check` ok, `blood lint` 0 findings; Node WASM check; Playwright Chromium 161.0.8219.4 at 390x844, 0 failures). VERIFIED (page matches `mastercheck` binary at 4 decimals on all four WAVs; all Smoke PASS/FAIL correct; offline reload and offline check passed). PUBLISHED under `mastergate/` and `proof/`; final tip SHA is reported in the finish message.
+- mastergate fallback: none used. Blood WASM target worked; JS only decodes WAV and calls `mg_analyze`.
 - No client work, no live sites, no keys, no deploy. Only this workspace was changed.
 
 ## Files
@@ -31,6 +33,15 @@
 - `proof/mastercheck_check.txt`, `proof/mastercheck_lint.txt`, `proof/mastercheck_test.txt`, `proof/mastercheck_build.txt`: tool results.
 - `proof/mastercheck_runs.txt`, `proof/mastercheck_smoke.txt`, `proof/mastercheck_bad_input.txt`: binary output and exit codes.
 - `proof/mastercheck_env.txt`: SHA-256 of binary and WAVs, sizes.
+- `proof/mastergate_wasm_node.txt`: Node WASM results for the four WAVs (full precision).
+- `proof/mastergate_browser_test.txt`: Playwright Chromium log, all checks passed, 0 failures.
+- `proof/mastergate_*.png`: six local screenshots (initial, four results, offline), not committed.
+- `mastergate/blood/package.blood`, `main.blood`: WASM source, same math as `mastercheck`; `@export("mg_analyze")`.
+- `mastergate/core.js`: JS WAV decoder and WASM caller.
+- `mastergate/index.html`, `styles.css`, `app.js`, `sw.js`: phone-first page and offline cache.
+- `mastergate/mastercheck.wasm`: local built WASM, 17,940 bytes (not committed).
+- `mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`: committed 3,705-byte gzip parts (11,115 bytes total); page joins bytes and decompresses with `DecompressionStream("gzip")`.
+- `mastergate/test_wasm.cjs`, `test_browser.cjs`: Node and Playwright test scripts.
 - `README.md`: full docs and numbers.
 - `.blood/`, `.toolchain/`, `.pydeps/`: local tools, not committed.
 
@@ -44,6 +55,19 @@
 | mc_wrong_length | -7.9588 | -7.958785 | +0.000015 | -7.9589 | -7.953405 | -0.0055 | 0 |
 
 Smoke results: mc_tone_30s PASS exit 0; mc_quiet FAIL on loudness exit 1; mc_clipped FAIL on loudness, true peak, clips exit 1; mc_wrong_length FAIL on length exit 1. Bad input exits 2.
+
+Mastergate browser results (page display = mastercheck binary at 4 decimals):
+
+| File | LUFS | True peak | Duration | Clips | Failed Smoke rules | Overall |
+| --- | --- | --- | --- | --- | --- | --- |
+| mc_tone_30s | -7.9588 | -7.9589 | 30.000 s | 0 | none | PASS |
+| mc_quiet | -27.9588 | -27.9558 | 30.000 s | 0 | Loudness | FAIL |
+| mc_clipped | 1.0552 | 0.0764 | 30.000 s | 589980 | Loudness, True peak, Clipped samples | FAIL |
+| mc_wrong_length | -7.9588 | -7.9589 | 29.500 s | 0 | Length | FAIL |
+
+WASM full-precision Node output (saved in `proof/mastergate_wasm_node.txt`): tone LUFS -7.958784849754428, true peak -7.958932710609741; quiet -27.958767174800133, -27.95576274098866; clipped 1.055159763877366, 0.0764257455321632, 589980 clips; wrong_length -7.9587848164574675, -7.958932710609741, 29.5 s. Hashes: `mastergate/mastercheck.wasm` SHA-256 `3f7a88fc69f39ca48c008c54d4402f110893e8c18d7832659236fbaebdfbc802`; gzip SHA-256 `e42af65ed5bec81ed55d5778c71771d2f011e1b0b2cd97e77c4e892f976542b2`.
+
+Untested: real phones, iOS Safari/Android Chrome/Firefox, other viewport sizes, 8/24/32-bit and mono/extensible WAV decode paths in browser, invalid WAV errors in browser, huge files, HTTPS deployment, live site. Screenshots are local only and not committed.
 
 True peak difference comes from different 4x FIR designs: Blood uses 16-tap Hann-windowed sinc; scipy uses resample_poly's FIR.
 
@@ -75,6 +99,32 @@ integrated_loudness: -7.9588 LUFS
 RESULT: PASS
 ```
 
+Mastergate build and proof:
+
+```sh
+cd /workspace/chats/25c8324f33508a5f7d4a008d
+export PATH="$PWD/.toolchain/bin:$PWD/.blood/bin:$PATH"
+export BLOOD_WASM_LD="$PWD/.toolchain/bin/wasm-ld"
+cd mastergate/blood
+blood check
+blood lint
+blood build --release --opt z --lto full --target wasm32-unknown-unknown --emit cdylib -o ../mastercheck.wasm
+cd ..
+gzip -9 -n -c mastercheck.wasm > mastercheck.wasm.gz
+python3 - <<'EOF'
+from pathlib import Path
+gz = Path("mastercheck.wasm.gz").read_bytes()
+chunk = (len(gz) + 2) // 3
+for i in range(3):
+    Path(f"mastercheck.wasm.gz.{i+1}").write_bytes(gz[i*chunk:(i+1)*chunk])
+EOF
+cd ..
+node mastergate/test_wasm.cjs
+NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_browser.cjs
+```
+
+Expected: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> ../mastercheck.wasm`, four Node JSON lines, and Playwright `Failures: 0` / `Result: ALL CHECKS PASSED`. Playwright and Chromium were installed in `/tmp/mg-pw`; Chromium libs and fonts in `/tmp/chromium-root` (not committed).
+
 If `.blood`, `.toolchain`, or `.pydeps` is missing after a restore, re-run the install steps in `README.md`.
 
 ## Notes for the next person
@@ -84,4 +134,8 @@ If `.blood`, `.toolchain`, or `.pydeps` is missing after a restore, re-run the i
 - `mastercheck` supports PCM 8/16/24/32, including WAVE_FORMAT_EXTENSIBLE. It rejects float WAVs.
 - Channel weights are 1.0 for all channels. Mono and stereo match BS.1770-4. Do not use it for 5.1 surround without adding the 1.41 surround weights.
 - True peak uses 16-tap Hann-windowed sinc at 4x, not the exact ITU Annex 2 filter table.
-- Do not commit `.blood/`, `.toolchain/`, `.pydeps/`, `test_audio/`, or the compiled binaries.
+- Do not commit `.blood/`, `.toolchain/`, `.pydeps/`, `test_audio/`, or the compiled binaries. `mastergate/mastercheck.wasm` and `.wasm.gz` are local build outputs; the three committed `.wasm.gz.1/.2/.3` parts are what the page loads.
+- `mastercheck.wasm` uses Blood package entry `main` plus `ffi: Ffi { symbols: ["mg_analyze"] }`; `[f64]` slice lengths are element counts. Keep `mastergate/blood/main.blood` math in sync with `mastercheck/main.blood`.
+- The service worker cache is `mastergate-v1`. Bump it in `sw.js` after changing any cached asset (including the three wasm parts).
+- Playwright runner: Playwright lives in `/tmp/mg-pw` (not committed). If Chromium fails to launch, recreate `/tmp/chromium-root` libs and `fonts.conf`; `test_browser.cjs` auto-detects `/tmp/chromium-root`.
+- Mastergate was not deployed. Screenshots are in local `proof/` only; commit only if a transport for binary images is available.
