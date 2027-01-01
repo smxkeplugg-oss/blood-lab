@@ -1,0 +1,2 @@
+=== build ===
+ok: built wavpeek.main -> wavpeek
