@@ -1,4 +1,4 @@
-const CACHE = "mastergate-v1";
+const CACHE = "mastergate-v2";
 const ASSETS = [
   "./",
   "./index.html",
