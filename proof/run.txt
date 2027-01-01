@@ -1,0 +1,23 @@
+=== run on real wav ===
+file: ../test_tone.wav
+sample_rate: 44100 Hz
+channels: 2
+bit_depth: 16 bits
+duration: 1.000 s
+peak: -6.02 dBFS
+exit=0
+=== python independent ===
+wrote ../test_tone.wav
+sample_rate: 44100 Hz
+channels: 2
+bit_depth: 16 bits
+frames: 44100
+duration: 1.000 s
+peak_int: 16383
+peak: -6.021130 dBFS (expected rounded: -6.02)
+=== bad file ===
+wavpeek: file is too short to be a WAV file
+exit=1
+=== usage ===
+usage: wavpeek FILE.wav
+exit=2
