@@ -54,6 +54,8 @@ const EXPECTED_TARGETS = {
 };
 
 const FOOTER = "Mastering and mixing by Smoke Mix Lab, smokemixlab.org";
+const NOTE = "Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org";
+const NOTE_HREF = "https://smokemixlab.org/";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -176,6 +178,11 @@ async function readPageState(page) {
       inputWidth: inputRect.width,
       inputHeight: inputRect.height,
       footer: document.querySelector(".site-footer p").textContent.trim(),
+      note: document.querySelector(".result-note").textContent.trim().replace(/\s+/g, " "),
+      noteHref: document.querySelector(".result-note a").getAttribute("href"),
+      noteLinkText: document.querySelector(".result-note a").textContent.trim(),
+      resultBottom: document.getElementById("resultCard").getBoundingClientRect().bottom,
+      noteTop: document.querySelector(".result-note").getBoundingClientRect().top,
       forms: document.querySelectorAll("form").length,
       signupInputs: document.querySelectorAll("input[type=password], input[type=email]").length,
       anchors: document.querySelectorAll("a[href]").length
@@ -237,8 +244,10 @@ async function main() {
   check(initial.scrollWidth <= initial.innerWidth, "no sideways scroll at 390px",
     "scrollWidth=" + initial.scrollWidth + " innerWidth=" + initial.innerWidth);
   check(initial.footer === FOOTER, "footer exact line", initial.footer);
-  check(initial.forms === 0 && initial.signupInputs === 0 && initial.anchors === 0,
-    "no signup fields, forms, or external links",
+  check(initial.note === NOTE && initial.noteLinkText === "smokemixlab.org" && initial.noteHref === NOTE_HREF,
+    "result note exact line and smokemixlab.org link", initial.note + " | link=" + initial.noteLinkText + " -> " + initial.noteHref);
+  check(initial.forms === 0 && initial.signupInputs === 0 && initial.anchors === 1,
+    "no signup fields or forms, one smokemixlab.org link",
     "forms=" + initial.forms + " signupInputs=" + initial.signupInputs + " links=" + initial.anchors);
   await page.screenshot({ path: path.join(PROOF_DIR, "mastergate_initial_390.png"), fullPage: true });
 
@@ -304,6 +313,10 @@ async function main() {
       "no sideways scroll after result", "scrollWidth=" + state.scrollWidth + " bodyScrollWidth=" + state.bodyScrollWidth + " innerWidth=" + state.innerWidth);
     check(state.bodyFontSize === "17px", "body font remains 17px", state.bodyFontSize);
     check(state.footer === FOOTER, "footer exact line remained", state.footer);
+    check(state.note === NOTE && state.noteHref === NOTE_HREF && state.noteLinkText === "smokemixlab.org",
+      "result note line remained with link", state.note);
+    check(state.resultBottom <= state.noteTop + 1, "result note sits under result card",
+      "cardBottom=" + state.resultBottom.toFixed(1) + " noteTop=" + state.noteTop.toFixed(1));
 
     const filename = "mastergate_" + file.replace(/\.wav$/, "") + ".png";
     await page.screenshot({ path: path.join(PROOF_DIR, filename), fullPage: true });
