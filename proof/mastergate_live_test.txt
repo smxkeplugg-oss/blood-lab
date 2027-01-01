@@ -53,7 +53,7 @@ PASS: cache contains /mastercheck.wasm.gz.3 | /, /app.js, /core.js, /index.html,
 PASS: live page reloads while offline
 PASS: offline live page is controlled and has no error card | controller=true error=none
 PASS: offline live page keeps note and link | Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org
-PASS: offline live page has no sideways scroll at 360px | scrollWidth=390 innerWidth=390
+PASS: offline live page has no sideways scroll at 390px | scrollWidth=390 innerWidth=390
 offline live result: -7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0 | overall PASS | All four Smoke rules passed.
 PASS: offline live WAV check gives -7.9588 LUFS and PASS | -7.9588 LUFS | PASS | All four Smoke rules passed.
 screenshot: proof/mastergate_live_offline_390.png
