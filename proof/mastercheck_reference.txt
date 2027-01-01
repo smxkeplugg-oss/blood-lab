@@ -1,0 +1,28 @@
+FILE mc_tone_30s.wav
+  duration: 30.000000 s
+  lufs_pyloudnorm_deman: -7.958785 LUFS
+  lufs_pyloudnorm_default: -8.000201 LUFS
+  sample_peak_dbfs: -7.958933 dBFS
+  true_peak_dbtp_scipy4x: -7.953405 dBTP
+  clipped_samples: 0
+FILE mc_quiet.wav
+  duration: 30.000000 s
+  lufs_pyloudnorm_deman: -27.958767 LUFS
+  lufs_pyloudnorm_default: -28.000183 LUFS
+  sample_peak_dbfs: -27.956945 dBFS
+  true_peak_dbtp_scipy4x: -27.950693 dBTP
+  clipped_samples: 0
+FILE mc_clipped.wav
+  duration: 30.000000 s
+  lufs_pyloudnorm_deman: 1.055160 LUFS
+  lufs_pyloudnorm_default: 1.013723 LUFS
+  sample_peak_dbfs: 0.000000 dBFS
+  true_peak_dbtp_scipy4x: 0.082044 dBTP
+  clipped_samples: 589980
+FILE mc_wrong_length.wav
+  duration: 29.500000 s
+  lufs_pyloudnorm_deman: -7.958785 LUFS
+  lufs_pyloudnorm_default: -8.000201 LUFS
+  sample_peak_dbfs: -7.958933 dBFS
+  true_peak_dbtp_scipy4x: -7.953405 dBTP
+  clipped_samples: 0

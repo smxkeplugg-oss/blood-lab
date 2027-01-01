@@ -1,0 +1,53 @@
+=== normal runs ===
+--- mc_tone_30s ---
+file: ../test_audio/mc_tone_30s.wav
+sample_rate: 48000 Hz
+channels: 2
+bit_depth: 16 bits
+duration: 30.000 s
+preview_length_ok: PASS
+integrated_loudness: -7.9588 LUFS
+sample_peak: -7.9589 dBFS
+true_peak: -7.9589 dBTP
+clipped_samples: 0
+loudness_blocks: 297
+exit=0
+--- mc_quiet ---
+file: ../test_audio/mc_quiet.wav
+sample_rate: 48000 Hz
+channels: 2
+bit_depth: 16 bits
+duration: 30.000 s
+preview_length_ok: PASS
+integrated_loudness: -27.9588 LUFS
+sample_peak: -27.9569 dBFS
+true_peak: -27.9558 dBTP
+clipped_samples: 0
+loudness_blocks: 297
+exit=0
+--- mc_clipped ---
+file: ../test_audio/mc_clipped.wav
+sample_rate: 48000 Hz
+channels: 2
+bit_depth: 16 bits
+duration: 30.000 s
+preview_length_ok: PASS
+integrated_loudness: 1.0552 LUFS
+sample_peak: 0.0000 dBFS
+true_peak: 0.0764 dBTP
+clipped_samples: 589980
+loudness_blocks: 297
+exit=0
+--- mc_wrong_length ---
+file: ../test_audio/mc_wrong_length.wav
+sample_rate: 48000 Hz
+channels: 2
+bit_depth: 16 bits
+duration: 29.500 s
+preview_length_ok: FAIL
+integrated_loudness: -7.9588 LUFS
+sample_peak: -7.9589 dBFS
+true_peak: -7.9589 dBTP
+clipped_samples: 0
+loudness_blocks: 292
+exit=0

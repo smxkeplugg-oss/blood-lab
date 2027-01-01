@@ -1,0 +1,9 @@
+=== bad input ===
+mastercheck: file is too short to be a WAV file
+exit=2
+mastercheck: cannot read /tmp/nope.wav
+exit=2
+usage: mastercheck [--smoke] FILE.wav
+exit=2
+usage: mastercheck [--smoke] FILE.wav
+exit=2

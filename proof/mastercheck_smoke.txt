@@ -1,0 +1,33 @@
+=== smoke runs ===
+--- mc_tone_30s ---
+Smoke Mix Lab delivery checks for ../test_audio/mc_tone_30s.wav
+master_loudness: -7.9588 LUFS (target -8.0 +/- 0.5 LU) PASS
+true_peak: -7.9589 dBTP (target < -1.0 dBTP) PASS
+preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
+clipped_samples: 0 (target 0) PASS
+RESULT: PASS
+exit=0
+--- mc_quiet ---
+Smoke Mix Lab delivery checks for ../test_audio/mc_quiet.wav
+master_loudness: -27.9588 LUFS (target -8.0 +/- 0.5 LU) FAIL
+true_peak: -27.9558 dBTP (target < -1.0 dBTP) PASS
+preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
+clipped_samples: 0 (target 0) PASS
+RESULT: FAIL
+exit=1
+--- mc_clipped ---
+Smoke Mix Lab delivery checks for ../test_audio/mc_clipped.wav
+master_loudness: 1.0552 LUFS (target -8.0 +/- 0.5 LU) FAIL
+true_peak: 0.0764 dBTP (target < -1.0 dBTP) FAIL
+preview_length: 30.000 s (target 30.00 s +/- 0.001 s) PASS
+clipped_samples: 589980 (target 0) FAIL
+RESULT: FAIL
+exit=1
+--- mc_wrong_length ---
+Smoke Mix Lab delivery checks for ../test_audio/mc_wrong_length.wav
+master_loudness: -7.9588 LUFS (target -8.0 +/- 0.5 LU) PASS
+true_peak: -7.9589 dBTP (target < -1.0 dBTP) PASS
+preview_length: 29.500 s (target 30.00 s +/- 0.001 s) FAIL
+clipped_samples: 0 (target 0) PASS
+RESULT: FAIL
+exit=1

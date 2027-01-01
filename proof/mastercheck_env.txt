@@ -1,0 +1,8 @@
+823c9ea3d99865dd79d1baad669e9e02ec545dfbbdf93bd9eda4980f07aaffd8  mastercheck
+aecec1a00deeccc9683140267fda039de00f32201f30ca34a40b06ed30b4d2b7  ../test_audio/mc_clipped.wav
+6fd394c779a517a63b2d85aa02041b56cca7d89e5b73051296204e1fe15ae423  ../test_audio/mc_quiet.wav
+b363be47aa38be269e9827e1d7dd529202ef5cb112dc9e5a7c74bd85765a2f86  ../test_audio/mc_tone_30s.wav
+7589776a9954c768868bb30f766d31beeeb15930ea201a8f9720f6a2132df4fc  ../test_audio/mc_wrong_length.wav
+22M	../test_audio
+211M	../.pydeps
+-rwxr-xr-x 1 fb25c8324f33508a5f7d4a008d freebuff 203168 Jan  1 04:07 mastercheck
