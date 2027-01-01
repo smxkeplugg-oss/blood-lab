@@ -1,0 +1,755 @@
+namespace mastercheck
+
+/// Errors returned by the WAV parser.
+@derive(Copy, Eq, Show)
+pub enum WavError {
+    TooShort,
+    NotRiff,
+    NotWave,
+    BadChunk,
+    MissingFmt,
+    MissingData,
+    BadFmt,
+    BadChannels,
+    BadRate,
+    UnsupportedFormat,
+    BadBits,
+}
+
+/// A parsed WAV container with PCM data.
+@derive(Copy)
+struct WavData {
+    sample_rate: u64,
+    channels: u64,
+    bits: u64,
+    block_align: u64,
+    data_at: u64,
+    data_size: u64,
+    frames: u64,
+}
+
+/// One biquad section.
+@derive(Copy)
+pub struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+/// K-weighting filter pair: high shelf then high pass.
+pub struct KWeight {
+    shelf: Biquad,
+    hp: Biquad,
+}
+
+/// Measured facts about a WAV file.
+pub struct Report {
+    pub sample_rate: u64,
+    pub channels: u64,
+    pub bits: u64,
+    pub frames: u64,
+    pub duration: f64,
+    pub integrated_lufs: f64,
+    pub sample_peak_dbfs: f64,
+    pub true_peak_dbtp: f64,
+    pub clipped_samples: u64,
+    pub block_count: u64,
+    pub gated_blocks: u64,
+}
+
+pub fn WavError.message(e: WavError) -> str {
+    match e {
+        .TooShort => "file is too short to be a WAV file",
+        .NotRiff => "file does not start with RIFF",
+        .NotWave => "RIFF form type is not WAVE",
+        .BadChunk => "a chunk extends past the end of the file",
+        .MissingFmt => "no fmt chunk",
+        .MissingData => "no data chunk",
+        .BadFmt => "fmt chunk is too short or has a bad block align",
+        .BadChannels => "channel count is zero",
+        .BadRate => "sample rate is zero",
+        .UnsupportedFormat => "audio format is not PCM",
+        .BadBits => "unsupported bit depth for this format",
+    }
+}
+
+fn u16_le(d: [u8], at: u64) -> u64 {
+    d[at].to_u64() | (d[at + 1].to_u64() << 8)
+}
+
+fn u32_le(d: [u8], at: u64) -> u64 {
+    d[at].to_u64()
+        | (d[at + 1].to_u64() << 8)
+        | (d[at + 2].to_u64() << 16)
+        | (d[at + 3].to_u64() << 24)
+}
+
+fn tag_at(d: [u8], at: u64, tag: str) -> bool {
+    if at + 4 > d.len() {
+        return false
+    }
+    d[at] == tag.byte(0)
+        && d[at + 1] == tag.byte(1)
+        && d[at + 2] == tag.byte(2)
+        && d[at + 3] == tag.byte(3)
+}
+
+/// Parse RIFF/WAVE headers. Supports PCM 8, 16, 24 and 32 bit.
+fn parse_wav(d: [u8]) -> WavData fails { WavError } {
+    if d.len() < 12 {
+        fail .TooShort
+    }
+    if !tag_at(d, 0, "RIFF") {
+        fail .NotRiff
+    }
+    if !tag_at(d, 8, "WAVE") {
+        fail .NotWave
+    }
+
+    let fmt_found = false
+    let fmt_at: u64 = 0
+    let fmt_size: u64 = 0
+    let data_found = false
+    let data_at: u64 = 0
+    let data_size: u64 = 0
+
+    let pos: u64 = 12
+    while pos + 8 <= d.len() {
+        let size = u32_le(d, pos + 4)
+        let body = pos + 8
+        if size > d.len() - body {
+            fail .BadChunk
+        }
+        if tag_at(d, pos, "fmt ") && !fmt_found {
+            fmt_found = true
+            fmt_at = body
+            fmt_size = size
+        }
+        if tag_at(d, pos, "data") && !data_found {
+            data_found = true
+            data_at = body
+            data_size = size
+        }
+        pos = body + size + (size & 1)
+    }
+
+    if !fmt_found {
+        fail .MissingFmt
+    }
+    if !data_found {
+        fail .MissingData
+    }
+    if fmt_size < 16 {
+        fail .BadFmt
+    }
+
+    let format = u16_le(d, fmt_at)
+    let channels = u16_le(d, fmt_at + 2)
+    let sample_rate = u32_le(d, fmt_at + 4)
+    let block_align = u16_le(d, fmt_at + 12)
+    let bits = u16_le(d, fmt_at + 14)
+
+    let effective_format = if format == 65534 {
+        if fmt_size < 40 {
+            fail .BadFmt
+        }
+        u16_le(d, fmt_at + 24)
+    } else {
+        format
+    }
+
+    if channels == 0 {
+        fail .BadChannels
+    }
+    if sample_rate == 0 {
+        fail .BadRate
+    }
+    if effective_format != 1 {
+        fail .UnsupportedFormat
+    }
+    if bits != 8 && bits != 16 && bits != 24 && bits != 32 {
+        fail .BadBits
+    }
+
+    let bytes_per_sample = bits / 8
+    if block_align == 0 || block_align < channels * bytes_per_sample {
+        fail .BadFmt
+    }
+
+    WavData {
+        sample_rate,
+        channels,
+        bits,
+        block_align,
+        data_at,
+        data_size,
+        frames: data_size / block_align,
+    }
+}
+
+/// One PCM sample at byte offset `at`, normalized by full scale.
+/// Full scale is 2^(bits-1), so -1.0 is exactly negative full scale.
+fn sample_at(d: [u8], at: u64, bits: u64) -> f64 {
+    if bits == 8 {
+        let raw = d[at].to_i64()
+        (raw - 128).to_f64() / 128.0
+    } else if bits == 16 {
+        let raw = u16_le(d, at)
+        let signed = if raw >= 32768 { raw.to_i64() - 65536 } else { raw.to_i64() }
+        signed.to_f64() / 32768.0
+    } else if bits == 24 {
+        let raw = d[at].to_u64() | (d[at + 1].to_u64() << 8) | (d[at + 2].to_u64() << 16)
+        let signed = if raw >= 8388608 { raw.to_i64() - 16777216 } else { raw.to_i64() }
+        signed.to_f64() / 8388608.0
+    } else {
+        let raw = u32_le(d, at)
+        let signed = if raw >= 2147483648 { raw.to_i64() - 4294967296 } else { raw.to_i64() }
+        signed.to_f64() / 2147483648.0
+    }
+}
+
+/// K-weighting coefficients from the RBJ/De Man form of ITU-R BS.1770-4.
+/// At 48000 Hz these match the standard 48 kHz coefficient table.
+pub fn k_weight(sample_rate: u64) -> KWeight {
+    let fs = sample_rate.to_f64()
+    let pi = std.f64.PI
+
+    // Stage 1: high shelf, G = 3.99984385397 dB, Q = 0.7071752369554193, fc = 1681.9744509555319 Hz
+    let k1 = std.f64.tan(pi * 1681.9744509555319 / fs)
+    let q1 = 0.7071752369554193
+    let vh = std.f64.pow(10.0, 3.99984385397 / 20.0)
+    let vb = std.f64.pow(vh, 0.499666774155)
+    let a01 = 1.0 + k1 / q1 + k1 * k1
+    let shelf = Biquad {
+        b0: (vh + vb * k1 / q1 + k1 * k1) / a01,
+        b1: 2.0 * (k1 * k1 - vh) / a01,
+        b2: (vh - vb * k1 / q1 + k1 * k1) / a01,
+        a1: 2.0 * (k1 * k1 - 1.0) / a01,
+        a2: (1.0 - k1 / q1 + k1 * k1) / a01,
+    }
+
+    // Stage 2: high pass, Q = 0.5003270373253953, fc = 38.13547087613982 Hz
+    let k2 = std.f64.tan(pi * 38.13547087613982 / fs)
+    let q2 = 0.5003270373253953
+    let a02 = 1.0 + k2 / q2 + k2 * k2
+    let hp = Biquad {
+        b0: 1.0,
+        b1: -2.0,
+        b2: 1.0,
+        a1: 2.0 * (k2 * k2 - 1.0) / a02,
+        a2: (1.0 - k2 / q2 + k2 * k2) / a02,
+    }
+
+    KWeight { shelf, hp }
+}
+
+/// Loudness of one block from its channel-weighted mean square power.
+pub fn block_loudness(power: f64) -> f64 {
+    if power <= 0.0 {
+        std.f64.NEG_INFINITY
+    } else {
+        -0.691 + 10.0 * std.f64.log10(power)
+    }
+}
+
+/// ITU-R BS.1770-4 integrated loudness from per-block powers.
+/// Each block power is the sum over channels of the mean square of the
+/// K-weighted samples in that 400 ms block.
+pub fn integrated_lufs_from_powers(powers: [f64]) -> f64 {
+    if powers.len() == 0 {
+        return std.f64.NEG_INFINITY
+    }
+
+    // Absolute gate at -70 LUFS.
+    let sum_abs: f64 = 0.0
+    let cnt_abs: u64 = 0
+    for p in powers {
+        let l = block_loudness(p)
+        if l >= -70.0 {
+            sum_abs += p
+            cnt_abs += 1
+        }
+    }
+    if cnt_abs == 0 {
+        return std.f64.NEG_INFINITY
+    }
+    let ungated = sum_abs / cnt_abs.to_f64()
+    let relative_threshold = block_loudness(ungated) - 10.0
+
+    // Relative gate 10 LU below the ungated level, plus the absolute gate.
+    let sum_rel: f64 = 0.0
+    let cnt_rel: u64 = 0
+    for p in powers {
+        let l = block_loudness(p)
+        if l > -70.0 && l > relative_threshold {
+            sum_rel += p
+            cnt_rel += 1
+        }
+    }
+    if cnt_rel == 0 {
+        return std.f64.NEG_INFINITY
+    }
+    block_loudness(sum_rel / cnt_rel.to_f64())
+}
+
+/// True peak at 4x oversampling for one channel.
+/// Uses a 16-tap Hann-windowed sinc interpolator at offsets 0.25, 0.5 and 0.75.
+fn tp_phase_peak(ch: [f64], coeffs: [f64]) -> f64 {
+    let nframes = ch.len()
+    if nframes < 2 {
+        return 0.0
+    }
+    let peak: f64 = 0.0
+    let n: u64 = 0
+    while n + 1 < nframes {
+        let acc: f64 = 0.0
+        if n >= 7 && n + 8 < nframes {
+            acc = ch[n - 7] * coeffs[0]
+                + ch[n - 6] * coeffs[1]
+                + ch[n - 5] * coeffs[2]
+                + ch[n - 4] * coeffs[3]
+                + ch[n - 3] * coeffs[4]
+                + ch[n - 2] * coeffs[5]
+                + ch[n - 1] * coeffs[6]
+                + ch[n] * coeffs[7]
+                + ch[n + 1] * coeffs[8]
+                + ch[n + 2] * coeffs[9]
+                + ch[n + 3] * coeffs[10]
+                + ch[n + 4] * coeffs[11]
+                + ch[n + 5] * coeffs[12]
+                + ch[n + 6] * coeffs[13]
+                + ch[n + 7] * coeffs[14]
+                + ch[n + 8] * coeffs[15]
+        } else {
+            let t: u64 = 0
+            while t < 16 {
+                let idx: i64 = n.to_i64() + t.to_i64() - 7
+                if idx >= 0 && idx < nframes.to_i64() {
+                    acc += ch[idx.to_u64()] * coeffs[t]
+                }
+                t += 1
+            }
+        }
+        let level = std.f64.abs(acc)
+        if level > peak {
+            peak = level
+        }
+        n += 1
+    }
+    peak
+}
+
+fn true_peak_abs(ch: [f64]) -> f64 {
+    let c1: [f64; 16] = [
+        -6.68266526330216866e-04, 4.08641919001913757e-03, -1.13288965575607612e-02,
+        2.38795660120897993e-02, -4.46703395667323450e-02, 8.17318117286316287e-02,
+        -1.69398090851901384e-01, 8.97966588714257163e-01, 2.93584684850336453e-01,
+        -1.13996186294872473e-01, 6.02024505550736930e-02, -3.29454107739373253e-02,
+        1.68115457603718911e-02, -7.15423818508266127e-03, 1.96827146500291915e-03,
+        -6.99095193654344731e-05,
+    ]
+    let c2: [f64; 16] = [
+        -4.07593185174138432e-04, 4.12495285836369293e-03, -1.28556658723949016e-02,
+        2.84569769350241086e-02, -5.43233834503219978e-02, 9.89928303942254062e-02,
+        -1.94250696469580958e-01, 6.30262578789858807e-01, 6.30262578789858807e-01,
+        -1.94250696469580958e-01, 9.89928303942254062e-02, -5.43233834503219978e-02,
+        2.84569769350241086e-02, -1.28556658723949016e-02, 4.12495285836369293e-03,
+        -4.07593185174138432e-04,
+    ]
+    let c3: [f64; 16] = [
+        -6.99095193654344731e-05, 1.96827146500291915e-03, -7.15423818508266127e-03,
+        1.68115457603718911e-02, -3.29454107739373253e-02, 6.02024505550736930e-02,
+        -1.13996186294872473e-01, 2.93584684850336453e-01, 8.97966588714257163e-01,
+        -1.69398090851901384e-01, 8.17318117286316287e-02, -4.46703395667323450e-02,
+        2.38795660120897993e-02, -1.13288965575607612e-02, 4.08641919001913757e-03,
+        -6.68266526330216866e-04,
+    ]
+    let p1 = tp_phase_peak(ch, c1)
+    let p2 = tp_phase_peak(ch, c2)
+    let p3 = tp_phase_peak(ch, c3)
+    std.f64.max(p1, std.f64.max(p2, p3))
+}
+
+fn to_dbfs(level: f64) -> f64 {
+    if level <= 0.0 {
+        std.f64.NEG_INFINITY
+    } else {
+        20.0 * std.f64.log10(level)
+    }
+}
+
+/// Analyze one WAV file from raw bytes.
+pub fn analyze(d: [u8]) -> Report fails { WavError } {
+    let wav = parse_wav(d)?
+    let frames = wav.frames
+    let channels = wav.channels
+    let bits = wav.bits
+    let sample_rate = wav.sample_rate
+    let bytes_per_sample = bits / 8
+
+    // Decode all samples to interleaved f64, track sample peak and clips.
+    let samples = Vec.with_capacity<f64>(frames * channels)
+    let sample_peak_abs: f64 = 0.0
+    let clipped: u64 = 0
+    let frame: u64 = 0
+    while frame < frames {
+        let base = wav.data_at + frame * wav.block_align
+        let ch: u64 = 0
+        while ch < channels {
+            let v = sample_at(d, base + ch * bytes_per_sample, bits)
+            samples.push(v)
+            let a = std.f64.abs(v)
+            if a > sample_peak_abs {
+                sample_peak_abs = a
+            }
+            if a >= 1.0 {
+                clipped += 1
+            }
+            ch += 1
+        }
+        frame += 1
+    }
+
+    let block_len = (sample_rate * 4 + 5) / 10
+    let hop = (sample_rate + 5) / 10
+    let block_count = if frames >= block_len && hop > 0 {
+        (frames - block_len) / hop + 1
+    } else {
+        0
+    }
+    let block_power = Vec.filled<f64>(block_count, 0.0)
+
+    let kw = k_weight(sample_rate)
+    let chan = Vec.with_capacity<f64>(frames)
+    let filtered = Vec.with_capacity<f64>(frames)
+    let true_peak_norm: f64 = sample_peak_abs
+
+    let c: u64 = 0
+    while c < channels {
+        chan.clear()
+        let f: u64 = 0
+        while f < frames {
+            chan.push(samples[f * channels + c])
+            f += 1
+        }
+
+        // True peak for this channel.
+        let tp = true_peak_abs(chan)
+        if tp > true_peak_norm {
+            true_peak_norm = tp
+        }
+
+        // K-weight this channel: high shelf then high pass.
+        filtered.clear()
+        let sx1: f64 = 0.0
+        let sx2: f64 = 0.0
+        let sy1: f64 = 0.0
+        let sy2: f64 = 0.0
+        let hx1: f64 = 0.0
+        let hx2: f64 = 0.0
+        let hy1: f64 = 0.0
+        let hy2: f64 = 0.0
+        let i: u64 = 0
+        while i < frames {
+            let x = chan[i]
+            let y = kw.shelf.b0 * x + kw.shelf.b1 * sx1 + kw.shelf.b2 * sx2
+                - kw.shelf.a1 * sy1 - kw.shelf.a2 * sy2
+            sx2 = sx1
+            sx1 = x
+            sy2 = sy1
+            sy1 = y
+
+            let z = kw.hp.b0 * y + kw.hp.b1 * hx1 + kw.hp.b2 * hx2
+                - kw.hp.a1 * hy1 - kw.hp.a2 * hy2
+            hx2 = hx1
+            hx1 = y
+            hy2 = hy1
+            hy1 = z
+            filtered.push(z)
+            i += 1
+        }
+
+        // Accumulate mean square power per 400 ms block for this channel.
+        let j: u64 = 0
+        while j < block_count {
+            let start = j * hop
+            let end = start + block_len
+            let sum: f64 = 0.0
+            let k = start
+            while k < end {
+                let v = filtered[k]
+                sum += v * v
+                k += 1
+            }
+            block_power[j] += sum / block_len.to_f64()
+            j += 1
+        }
+        c += 1
+    }
+
+    let integrated = integrated_lufs_from_powers(block_power)
+    let gated = if block_count > 0 { block_count } else { 0 }
+
+    let duration = frames.to_f64() / sample_rate.to_f64()
+    Report {
+        sample_rate,
+        channels,
+        bits,
+        frames,
+        duration,
+        integrated_lufs: integrated,
+        sample_peak_dbfs: to_dbfs(sample_peak_abs),
+        true_peak_dbtp: to_dbfs(true_peak_norm),
+        clipped_samples: clipped,
+        block_count,
+        gated_blocks: gated,
+    }
+}
+
+// ---- Smoke Mix Lab delivery rules ----
+
+/// Master loudness: -8 LUFS within 0.5 LU.
+pub fn loudness_ok(lufs: f64) -> bool {
+    std.f64.is_finite(lufs) && std.f64.abs(lufs - (-8.0)) <= 0.5
+}
+
+/// True peak must be below -1.0 dBTP.
+pub fn true_peak_ok(dbtp: f64) -> bool {
+    dbtp < -1.0
+}
+
+/// Preview length must be 30.00 s within 1 ms.
+pub fn is_preview_length(duration: f64) -> bool {
+    std.f64.abs(duration - 30.0) <= 0.001
+}
+
+/// No clipped samples.
+pub fn clips_ok(clipped: u64) -> bool {
+    clipped == 0
+}
+
+pub fn smoke_pass(r: Report) -> bool {
+    loudness_ok(r.integrated_lufs)
+        && true_peak_ok(r.true_peak_dbtp)
+        && is_preview_length(r.duration)
+        && clips_ok(r.clipped_samples)
+}
+
+fn verdict(ok: bool) -> str {
+    if ok {
+        "PASS"
+    } else {
+        "FAIL"
+    }
+}
+
+fn fmt_metric(x: f64, decimals: u64) -> str {
+    if x == std.f64.NEG_INFINITY {
+        "-inf"
+    } else if x == std.f64.INFINITY {
+        "inf"
+    } else if std.f64.is_nan(x) {
+        "nan"
+    } else {
+        std.text.fmt_f64_fixed(x, decimals)
+    }
+}
+
+/// Normal report with all measurements.
+pub fn format_report(path: str, r: Report) -> str {
+    "file: $path\nsample_rate: ${r.sample_rate} Hz\nchannels: ${r.channels}\nbit_depth: ${r.bits} bits\nduration: ${fmt_metric(r.duration, 3)} s\npreview_length_ok: ${verdict(is_preview_length(r.duration))}\nintegrated_loudness: ${fmt_metric(r.integrated_lufs, 4)} LUFS\nsample_peak: ${fmt_metric(r.sample_peak_dbfs, 4)} dBFS\ntrue_peak: ${fmt_metric(r.true_peak_dbtp, 4)} dBTP\nclipped_samples: ${r.clipped_samples}\nloudness_blocks: ${r.block_count}\n"
+}
+
+/// Rules report for the Smoke Mix Lab delivery spec.
+pub fn format_smoke(path: str, r: Report) -> str {
+    let loud_ok = loudness_ok(r.integrated_lufs)
+    let peak_ok = true_peak_ok(r.true_peak_dbtp)
+    let len_ok = is_preview_length(r.duration)
+    let clip_ok = clips_ok(r.clipped_samples)
+    let all_ok = loud_ok && peak_ok && len_ok && clip_ok
+    "Smoke Mix Lab delivery checks for $path\nmaster_loudness: ${fmt_metric(r.integrated_lufs, 4)} LUFS (target -8.0 +/- 0.5 LU) ${verdict(loud_ok)}\ntrue_peak: ${fmt_metric(r.true_peak_dbtp, 4)} dBTP (target < -1.0 dBTP) ${verdict(peak_ok)}\npreview_length: ${fmt_metric(r.duration, 3)} s (target 30.00 s +/- 0.001 s) ${verdict(len_ok)}\nclipped_samples: ${r.clipped_samples} (target 0) ${verdict(clip_ok)}\nRESULT: ${verdict(all_ok)}\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    let argc = args.len()
+    let smoke = argc == 2 && args[0] == "--smoke"
+    let valid = argc == 1 || smoke
+    if !valid {
+        std.sys.Stdio.eprintln("usage: mastercheck [--smoke] FILE.wav")
+        return 2
+    }
+    let path = if smoke { args[1] } else { args[0] }
+    try {
+        let bytes = std.sys.Fs.read(path)?
+        let report = analyze(bytes)?
+        if smoke {
+            std.sys.Stdio.write_out(format_smoke(path, report))?
+            if smoke_pass(report) {
+                0
+            } else {
+                1
+            }
+        } else {
+            std.sys.Stdio.write_out(format_report(path, report))?
+            0
+        }
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("mastercheck: cannot read ${path}")
+            2
+        },
+        e => {
+            std.sys.Stdio.eprintln("mastercheck: ${WavError.message(e)}")
+            2
+        },
+    }
+}
+
+// ---- tests ----
+
+priv fn close(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+priv fn push_tag(mut v: Vec<u8>, tag: str) {
+    let i: u64 = 0
+    while i < 4 {
+        v.push(tag.byte(i))
+        i += 1
+    }
+}
+
+priv fn make_wav(format: u16, channels: u16, rate: u32, bits: u16, data: [u8]) -> Vec<u8> {
+    let v = Vec.new<u8>()
+    push_tag(mut v, "RIFF")
+    v.push_u32_le((36 + data.len()).to_u32())
+    push_tag(mut v, "WAVE")
+    push_tag(mut v, "fmt ")
+    v.push_u32_le(16)
+    v.push_u16_le(format)
+    v.push_u16_le(channels)
+    v.push_u32_le(rate)
+    let block_align = channels * (bits / 8)
+    v.push_u32_le(rate * block_align.to_u32())
+    v.push_u16_le(block_align)
+    v.push_u16_le(bits)
+    push_tag(mut v, "data")
+    v.push_u32_le(data.len().to_u32())
+    v.push_bytes(data)
+    v
+}
+
+priv fn fake_report(lufs: f64, dbtp: f64, duration: f64, clipped: u64) -> Report {
+    Report {
+        sample_rate: 48000,
+        channels: 2,
+        bits: 16,
+        frames: 1440000,
+        duration,
+        integrated_lufs: lufs,
+        sample_peak_dbfs: dbtp,
+        true_peak_dbtp: dbtp,
+        clipped_samples: clipped,
+        block_count: 297,
+        gated_blocks: 297,
+    }
+}
+
+test "K-weighting at 48 kHz matches BS.1770-4 coefficients" {
+    let kw = k_weight(48000)
+    assert close(kw.shelf.b0, 1.5351248595864504, 0.0000001)
+    assert close(kw.shelf.b1, -2.691696189405335, 0.0000001)
+    assert close(kw.shelf.b2, 1.1983928108523243, 0.0000001)
+    assert close(kw.shelf.a1, -1.6906592931824103, 0.0000001)
+    assert close(kw.shelf.a2, 0.7324807742158501, 0.0000001)
+    assert close(kw.hp.a1, -1.9900474548339802, 0.0000001)
+    assert close(kw.hp.a2, 0.9900722503662102, 0.0000001)
+}
+
+test "gating gives block loudness for one full-scale block" {
+    let powers: [f64; 1] = [1.0]
+    let got = integrated_lufs_from_powers(powers)
+    assert close(got, -0.691, 0.0001)
+}
+
+test "absolute gate drops blocks below -70 LUFS" {
+    let powers: [f64; 2] = [1.0, 0.0]
+    let got = integrated_lufs_from_powers(powers)
+    assert close(got, -0.691, 0.0001)
+}
+
+test "relative gate drops blocks more than 10 LU below ungated level" {
+    let powers: [f64; 2] = [1.0, 0.01]
+    let got = integrated_lufs_from_powers(powers)
+    assert close(got, -0.691, 0.0001)
+}
+
+test "relative gate keeps blocks within 10 LU" {
+    let powers: [f64; 2] = [1.0, 0.1]
+    let got = integrated_lufs_from_powers(powers)
+    assert close(got, -3.2877, 0.001)
+}
+
+test "all silent blocks give negative infinity" {
+    let powers: [f64; 2] = [0.0, 0.0]
+    let got = integrated_lufs_from_powers(powers)
+    assert got == std.f64.NEG_INFINITY
+}
+
+test "preview length accepts 30.00 s within 1 ms" {
+    assert is_preview_length(30.0)
+    assert is_preview_length(30.0009)
+    assert is_preview_length(29.9991)
+    assert !is_preview_length(30.0011)
+    assert !is_preview_length(29.9989)
+    assert !is_preview_length(29.5)
+}
+
+test "clip detector counts samples at or above full scale" {
+    let d = Vec.new<u8>()
+    d.push_u16_le(0)
+    d.push_u16_le(32767)
+    d.push_u16_le(32768)
+    d.push_u16_le(16384)
+    let wav = make_wav(1, 1, 48000, 16, d)
+    let r = analyze(wav)?
+    assert r.clipped_samples == 1
+    assert close(r.sample_peak_dbfs, 0.0, 0.001)
+}
+
+test "smoke rules pass only when every rule passes" {
+    assert smoke_pass(fake_report(-7.96, -7.95, 30.0, 0))
+    assert !smoke_pass(fake_report(-8.6, -7.95, 30.0, 0))
+    assert !smoke_pass(fake_report(-7.96, -0.9, 30.0, 0))
+    assert !smoke_pass(fake_report(-7.96, -7.95, 29.5, 0))
+    assert !smoke_pass(fake_report(-7.96, -7.95, 30.0, 1))
+}
+
+test "true peak finds levels between samples on a 6 kHz sine" {
+    // 6 kHz at 48 kHz has 8 samples per cycle. A 22.5 degree phase offset
+    // puts every sample at least 22.5 degrees away from the true peak.
+    let rate: u64 = 48000
+    let frames: u64 = 4800
+    let amp: f64 = 0.5
+    let phase = std.f64.PI / 8.0
+    let d = Vec.new<u8>()
+    let i: u64 = 0
+    while i < frames {
+        let t = i.to_f64() / rate.to_f64()
+        let v = amp * std.f64.sin(2.0 * std.f64.PI * 6000.0 * t + phase)
+        let s = std.f64.round(v * 32767.0).to_i64()
+        let raw: i64 = if s < 0 { s + 65536 } else { s }
+        let u = raw.to_u64()
+        d.push_byte((u & 255).to_u8())
+        d.push_byte(((u >> 8) & 255).to_u8())
+        i += 1
+    }
+    let wav = make_wav(1, 1, 48000, 16, d)
+    let r = analyze(wav)?
+    assert r.true_peak_dbtp >= r.sample_peak_dbfs + 0.5
+    assert close(r.true_peak_dbtp, -6.02, 0.15)
+    assert r.clipped_samples == 0
+}
