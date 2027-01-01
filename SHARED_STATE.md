@@ -11,9 +11,9 @@
 - wavpeek: BUILT (182688 bytes), TESTED (9/9), VERIFIED (peak -6.02 dBFS vs Python -6.021130), PUBLISHED.
 - mastercheck: BUILT (`mastercheck/mastercheck`, 203168 bytes), TESTED (10/10), VERIFIED (LUFS difference max 0.00004 LU vs pyloudnorm DeMan), PUBLISHED to the same repo.
 - PUBLISHED repo: https://github.com/smxkeplugg-oss/blood-lab (public). wavpeek commit `17a12bbda0b5b4562bb901dcb9171959fa980b55`. mastercheck tip before mastergate was `1130b5b00f564c335047a2c63fd8ca9209a23827`.
-- mastergate: BUILT (`mastergate/mastercheck.wasm`, 17,940 bytes, Blood 0.0.30 `wasm32-unknown-unknown` cdylib; static page in `mastergate/`). TESTED (`blood check` ok, `blood lint` 0 findings; Node WASM check; Playwright Chromium 161.0.8219.4 at 390x844, 0 failures). VERIFIED (page matches `mastercheck` binary at 4 decimals on all four WAVs; all Smoke PASS/FAIL correct; offline reload and offline check passed). PUBLISHED under `mastergate/` and `proof/`; final tip SHA is reported in the finish message.
+- mastergate: BUILT (`mastergate/mastercheck.wasm`, 17,940 bytes, Blood 0.0.30 `wasm32-unknown-unknown` cdylib; static page in `mastergate/`). TESTED (`blood check` ok, `blood lint` 0 findings; Node WASM check; local and live Playwright Chromium 161.0.8219.4 at 390x844, 0 failures). VERIFIED (page matches `mastercheck` binary at 4 decimals on all four WAVs; live page gives `-7.9588 LUFS, PASS`; all 8 live files byte identical to local; offline reload and offline check passed). PUBLISHED live on Cloudflare Pages at https://mastergate-6kq.pages.dev/ (project `mastergate`, direct upload) and pushed under `mastergate/` and `proof/`; final tip SHA is reported in the finish message.
 - mastergate fallback: none used. Blood WASM target worked; JS only decodes WAV and calls `mg_analyze`.
-- No client work, no live sites, no keys, no deploy. Only this workspace was changed.
+- No client site edits; smokemixlab.org itself was not changed. No keys in chat. mastergate was deployed to Cloudflare Pages pages.dev only.
 
 ## Files
 
@@ -35,13 +35,15 @@
 - `proof/mastercheck_env.txt`: SHA-256 of binary and WAVs, sizes.
 - `proof/mastergate_wasm_node.txt`: Node WASM results for the four WAVs (full precision).
 - `proof/mastergate_browser_test.txt`: Playwright Chromium log, all checks passed, 0 failures.
-- `proof/mastergate_*.png`: six local screenshots (initial, four results, offline), not committed.
+- `proof/mastergate_*.png`: eight local screenshots (initial, four results, offline, live result, live offline), not committed.
 - `mastergate/blood/package.blood`, `main.blood`: WASM source, same math as `mastercheck`; `@export("mg_analyze")`.
 - `mastergate/core.js`: JS WAV decoder and WASM caller.
 - `mastergate/index.html`, `styles.css`, `app.js`, `sw.js`: phone-first page and offline cache.
 - `mastergate/mastercheck.wasm`: local built WASM, 17,940 bytes (not committed).
 - `mastergate/mastercheck.wasm.gz.1`, `.2`, `.3`: committed 3,705-byte gzip parts (11,115 bytes total); page joins bytes and decompresses with `DecompressionStream("gzip")`.
-- `mastergate/test_wasm.cjs`, `test_browser.cjs`: Node and Playwright test scripts.
+- `mastergate/test_wasm.cjs`, `test_browser.cjs`, `test_live.cjs`: Node, local Playwright, and live Playwright test scripts.
+- `proof/mastergate_live_test.txt`: live Playwright log, all live checks passed, 0 failures.
+- `proof/mastergate_live_result_390.png`, `proof/mastergate_live_offline_390.png`: local live screenshots, not committed.
 - `README.md`: full docs and numbers.
 - `.blood/`, `.toolchain/`, `.pydeps/`: local tools, not committed.
 
@@ -67,7 +69,9 @@ Mastergate browser results (page display = mastercheck binary at 4 decimals):
 
 WASM full-precision Node output (saved in `proof/mastergate_wasm_node.txt`): tone LUFS -7.958784849754428, true peak -7.958932710609741; quiet -27.958767174800133, -27.95576274098866; clipped 1.055159763877366, 0.0764257455321632, 589980 clips; wrong_length -7.9587848164574675, -7.958932710609741, 29.5 s. Hashes: `mastergate/mastercheck.wasm` SHA-256 `3f7a88fc69f39ca48c008c54d4402f110893e8c18d7832659236fbaebdfbc802`; gzip SHA-256 `e42af65ed5bec81ed55d5778c71771d2f011e1b0b2cd97e77c4e892f976542b2`.
 
-Untested: real phones, iOS Safari/Android Chrome/Firefox, other viewport sizes, 8/24/32-bit and mono/extensible WAV decode paths in browser, invalid WAV errors in browser, huge files, HTTPS deployment, live site. Screenshots are local only and not committed.
+Live site: https://mastergate-6kq.pages.dev/ (Cloudflare Pages project `mastergate`, direct upload, 8 files, HTTPS, HTTP 200). Live check: `mc_tone_30s.wav` gave `-7.9588 LUFS, -7.9589 dBTP, 30.000 s, 0`, overall `PASS`; 390px `scrollWidth=390`; no console/page errors; cache `mastergate-v2` held 8 paths; offline reload worked and offline WAV check gave `-7.9588 LUFS, PASS`. All 8 live files are byte identical to local. `/index.html` returns HTTP 308 to `/`; `/` returns 200.
+
+Untested: real phones, iOS Safari/Android Chrome/Firefox, other viewport sizes, custom domain, 8/24/32-bit and mono/extensible WAV decode paths in browser, invalid WAV errors in browser, huge files. Screenshots are local only and not committed.
 
 True peak difference comes from different 4x FIR designs: Blood uses 16-tap Hann-windowed sinc; scipy uses resample_poly's FIR.
 
@@ -121,9 +125,10 @@ EOF
 cd ..
 node mastergate/test_wasm.cjs
 NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_browser.cjs
+NODE_PATH=/tmp/mg-pw/node_modules node mastergate/test_live.cjs
 ```
 
-Expected: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> ../mastercheck.wasm`, four Node JSON lines, and Playwright `Failures: 0` / `Result: ALL CHECKS PASSED`. Playwright and Chromium were installed in `/tmp/mg-pw`; Chromium libs and fonts in `/tmp/chromium-root` (not committed).
+Expected: `ok: check`, `ok: 0 lint findings`, `ok: built mastergate -> ../mastercheck.wasm`, four Node JSON lines, Playwright local `Failures: 0` / `Result: ALL CHECKS PASSED`, and Playwright live `Failures: 0` / `Result: ALL LIVE CHECKS PASSED`. Playwright and Chromium were installed in `/tmp/mg-pw`; Chromium libs and fonts in `/tmp/chromium-root` (not committed).
 
 If `.blood`, `.toolchain`, or `.pydeps` is missing after a restore, re-run the install steps in `README.md`.
 
@@ -136,6 +141,8 @@ If `.blood`, `.toolchain`, or `.pydeps` is missing after a restore, re-run the i
 - True peak uses 16-tap Hann-windowed sinc at 4x, not the exact ITU Annex 2 filter table.
 - Do not commit `.blood/`, `.toolchain/`, `.pydeps/`, `test_audio/`, or the compiled binaries. `mastergate/mastercheck.wasm` and `.wasm.gz` are local build outputs; the three committed `.wasm.gz.1/.2/.3` parts are what the page loads.
 - `mastercheck.wasm` uses Blood package entry `main` plus `ffi: Ffi { symbols: ["mg_analyze"] }`; `[f64]` slice lengths are element counts. Keep `mastergate/blood/main.blood` math in sync with `mastercheck/main.blood`.
-- The service worker cache is `mastergate-v1`. Bump it in `sw.js` after changing any cached asset (including the three wasm parts).
+- The service worker cache is `mastergate-v2`. Bump it in `sw.js` after changing any cached asset (including the three wasm parts).
+- Live deploy: Cloudflare Pages project `mastergate`, account `0ffd02ee02c783d91df54ea6b703b74c`, direct upload via `CLOUDFLARE_UPLOAD_PAGES_ASSETS` and `CLOUDFLARE_CREATE_PAGES_DEPLOYMENT`. Asset key is `blake3(base64(content) + extension_without_dot)[:32]`; manifest keys start with `/`. Current live files are the 8 site files only (no README or test scripts). `/index.html` returns 308 to `/`; `/` returns 200.
+- Page has the note `Free check. Mastering and mixing by Smoke Mix Lab, smokemixlab.org` under the result card, linked on `smokemixlab.org`, plus the footer line. Live proof is `proof/mastergate_live_test.txt`.
 - Playwright runner: Playwright lives in `/tmp/mg-pw` (not committed). If Chromium fails to launch, recreate `/tmp/chromium-root` libs and `fonts.conf`; `test_browser.cjs` auto-detects `/tmp/chromium-root`.
-- Mastergate was not deployed. Screenshots are in local `proof/` only; commit only if a transport for binary images is available.
+- Mastergate is deployed at https://mastergate-6kq.pages.dev/. Screenshots are in local `proof/` only; commit only if a transport for binary images is available.
